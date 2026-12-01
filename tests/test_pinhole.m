@@ -1,0 +1,107 @@
+function tests = test_pinhole
+%TEST_PINHOLE Unit tests for the +pinhole package.
+%
+%   Run with:  startup_pinhole; results = runtests('test_pinhole')
+%
+%   The tests check the wavefront pinhole model against closed-form
+%   limits: Airy (small pinhole), geometric shadow (large pinhole), and
+%   the exact paraxial Fresnel on-axis irradiance (any pinhole).
+tests = functiontests(localfunctions);
+end
+
+function setupOnce(tc)
+tc.TestData.L    = 0.05;    % 50 mm pinhole-to-image distance
+tc.TestData.wave = 550;     % nm
+end
+
+%% Closed-form theory
+
+function testCrossoverEqualizesBlur(tc)
+L = tc.TestData.L;
+for dObj = [0.1 1 Inf]
+    t  = pinhole.theory(1e-4, L, dObj, 550);
+    tc2 = pinhole.theory(t.crossoverD, L, dObj, 550);
+    tc.verifyEqual(tc2.geomBlur, tc2.airyDiam, 'RelTol', 1e-12);
+end
+end
+
+function testCrossoverAtInfinityIs156(tc)
+L = tc.TestData.L; lambda = 550e-9;
+t = pinhole.theory(1e-4, L, Inf, 550);
+tc.verifyEqual(t.crossoverD / sqrt(lambda*L), sqrt(2.44), 'RelTol', 1e-12);
+tc.verifyEqual(t.rayleighD  / sqrt(lambda*L), 1.9,        'RelTol', 1e-12);
+end
+
+%% Wavefront model limits
+
+function testAiryLimit(tc)
+% Tiny Fresnel number: PSF is the Airy pattern.
+L = tc.TestData.L; D = 30e-6; lambda = 550e-9;
+[wvf, info] = pinhole.createWvf(D, L, Inf, 550);
+psf = wvfGet(wvf, 'psf');
+m = pinhole.psfMetrics(psf, info.dx, D);
+% Airy encircled energy is EE(v) = 1 - J0(v)^2 - J1(v)^2 with
+% v = pi*D*r/(lambda*L).  Solve EE(v) = 0.5 (v is about 1.68).
+v50 = fzero(@(v) 0.5 - besselj(0,v)^2 - besselj(1,v)^2, 1.6);
+ee50Airy = 2 * v50 * lambda * L / (pi * D);
+tc.verifyEqual(m.ee50, ee50Airy, 'RelTol', 0.03);
+end
+
+function testGeometricLimit(tc)
+% Large Fresnel number: PSF approaches the uniform shadow of the pinhole.
+L = tc.TestData.L; D = 1.5e-3; dObj = 0.1;
+[wvf, info] = pinhole.createWvf(D, L, dObj, 550);
+m = pinhole.psfMetrics(wvfGet(wvf, 'psf'), info.dx, D);
+t = pinhole.theory(D, L, dObj, 550);
+% 50% of a uniform disk of diameter B lies within diameter B/sqrt(2)
+tc.verifyEqual(m.ee50, t.geomBlur / sqrt(2), 'RelTol', 0.05);
+end
+
+function testFresnelOnAxisIrradiance(tc)
+% Exact paraxial result: I0/Iinc = (Leff/L)^2 * 4 sin^2(pi a^2/(2 lambda Leff))
+% Diameters are kept away from the Fresnel zeros (about two zones open),
+% where the on-axis value is extremely sensitive to how the pinhole edge
+% is sampled. The on-axis error falls as ~1/PupilSamples (8.7% at 64,
+% 0.4% at 512 for D = 380 um, dObj = 0.25 m), so we use 512 here.
+L = tc.TestData.L; lambda = 550e-9;
+for dObj = [0.25 Inf]
+    for D = [0.15 0.3 0.38] * 1e-3
+        [wvf, info] = pinhole.createWvf(D, L, dObj, 550, ...
+            PupilSamples=512, NPixels=2048);
+        m = pinhole.psfMetrics(wvfGet(wvf, 'psf'), info.dx, D);
+        t = pinhole.theory(D, L, dObj, 550);
+        expected = (t.Leff/L)^2 * 4 * sin(pi*(D/2)^2 / (2*lambda*t.Leff))^2;
+        tc.verifyEqual(m.axialGain, expected, 'RelTol', 0.03, ...
+            sprintf('D = %.0f um, dObj = %g m', D*1e6, dObj));
+    end
+end
+end
+
+function testCommonGridAcrossWavelengths(tc)
+L = tc.TestData.L; D = 0.3e-3;
+[wvf, info] = pinhole.createWvf(D, L, 1, [450 550 650]);
+for w = [450 550 650]
+    x = wvfGet(wvf, 'psf support', 'm', w);
+    tc.verifyEqual(x(2) - x(1), info.dx, 'RelTol', 1e-3);
+end
+end
+
+function testGridConvergence(tc)
+% Doubling the grid size should not change the metrics materially.
+L = tc.TestData.L; D = 0.3e-3;
+[w1, i1] = pinhole.createWvf(D, L, 0.5, 550);
+[w2, i2] = pinhole.createWvf(D, L, 0.5, 550, NPixels=2048, PupilSamples=256);
+m1 = pinhole.psfMetrics(wvfGet(w1, 'psf'), i1.dx, D);
+m2 = pinhole.psfMetrics(wvfGet(w2, 'psf'), i2.dx, D);
+tc.verifyEqual(m1.mtf50, m2.mtf50, 'RelTol', 0.02);
+tc.verifyEqual(m1.ee50,  m2.ee50,  'RelTol', 0.02);
+end
+
+%% Metrics helpers
+
+function testBestDiameterParabola(tc)
+D = logspace(-4, -3, 21);
+v = -(log(D) - log(3e-4)).^2;          % peak exactly at 0.3 mm
+tc.verifyEqual(pinhole.bestDiameter(D, v, 'max'), 3e-4, 'RelTol', 1e-6);
+tc.verifyTrue(isnan(pinhole.bestDiameter(D, D, 'max')));   % edge => NaN
+end
