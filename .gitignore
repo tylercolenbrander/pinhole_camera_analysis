@@ -1,0 +1,10 @@
+# Repo-local MATLAB preferences (set via MATLAB_PREFDIR for batch runs)
+.matlab_prefs/
+
+# Scratch work and large intermediate results
+scratch/
+results/*.mat
+
+# MATLAB autosave / editor files
+*.asv
+*.m~
