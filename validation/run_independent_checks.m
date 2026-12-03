@@ -65,4 +65,22 @@ for i = 1:size(best, 1)
     fprintf('%6g %5.0f | %12.1f %12.1f | %10.1f %10.1f %10.1f\n', dObj, w, ...
         exp(xM)*um, exp(xE)*um, t.crossoverD*um, t.oneZoneD*um, t.rayleighD*um);
 end
+%% C. Non-circular pinholes (compare with Shape "slit-vertical")
+% The built-in vertical slit is 0.2 D wide and 0.96 D tall
+% (matlab/+pinhole/aperture.m); rectangleReference is exact for it.
+slits = [ ...   % D (um), dObj (m)
+     40   Inf
+    229   Inf
+    500   Inf
+    500  0.25
+   1000     1];
+
+fprintf('\nC. Vertical slit (0.2 D x 0.96 D), 550 nm, L = 50 mm\n');
+fprintf('%6s %6s | %10s %10s | %12s\n', 'D_um', 'dObj', 'MTF50x', 'MTF50y', 'openArea_um2');
+for i = 1:size(slits, 1)
+    D = slits(i,1) / um; dObj = slits(i,2);
+    r = rectangleReference(0.2 * D, 0.96 * D, L, dObj, 550);
+    fprintf('%6.0f %6g | %10.4f %10.4f | %12.1f\n', D*um, dObj, r.mtf50x, r.mtf50y, ...
+        r.openArea * um^2);
+end
 fprintf('\nDone. Record these in the results sheet (docs/validation-procedure.md).\n');

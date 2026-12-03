@@ -117,6 +117,22 @@ tc.verifyEqual(m.peakNorm, A / (lambda*L)^2, 'RelTol', 0.05);
 tc.verifyEqual(m.peakGain, (A / (lambda*L))^2, 'RelTol', 0.05);
 end
 
+function testSlitMatchesDefocusedSlitOtf(tc)
+% Beyond the Fraunhofer limit: a rectangle's OTF separates, and along one
+% axis it is (1 - s/w) sinc(s (w - s)/(lambda Leff)) at shift s = lambda L f
+% (paraxial, any Fresnel number).
+L = tc.TestData.L; lambda = tc.TestData.lambda;
+for c = [500e-6 Inf; 500e-6 0.25; 1000e-6 1]'
+    D = c(1); dObj = c(2);
+    Leff = 1 / (1/L + 1/dObj);
+    [wvf, info] = pinhole.createWvf(D, L, dObj, 550, Shape="slit-vertical");
+    m = pinhole.psfMetrics(wvfGet(wvf, 'psf'), info.dx, D, OpenArea=info.openArea);
+    label = sprintf('D = %g um, dObj = %g m', D*1e6, dObj);
+    tc.verifyEqual(m.mtf50x, slitMtf50(0.2*D, lambda, L, Leff), 'RelTol', 0.04, label);
+    tc.verifyEqual(m.mtf50y, slitMtf50(0.96*D, lambda, L, Leff), 'RelTol', 0.04, label);
+end
+end
+
 function testOffsetHoleMovesThePsf(tc)
 % Hole drawn top-left at s = (-0.25, +0.25) D: the PSF centroid is at
 % (+0.25, +0.25) D * (1 + L/dObj), right and down in the image.
@@ -164,6 +180,22 @@ tc.verifyWarning(@() pinhole.renderScene(scene, 1500e-6, tc.TestData.L, Inf), ..
 end
 
 %% Helpers
+
+function f50 = slitMtf50(w, lambda, L, Leff)
+%SLITMTF50 MTF50 (cycles/mm) of a slit of width w with defocus, closed form.
+x = @(s) s .* (w - s) / (lambda * Leff);
+mtf = @(f) abs((1 - lambda*L*f/w) .* sincPi(x(lambda*L*f)));
+f = linspace(0, w / (lambda * L), 20001);
+k = find(mtf(f) <= 0.5, 1);
+f50 = fzero(@(q) mtf(q) - 0.5, f([k-1 k])) * 1e-3;
+end
+
+function y = sincPi(x)
+%SINCPI sin(pi x)/(pi x), with sinc(0) = 1 (base MATLAB has none).
+y = ones(size(x));
+nz = x ~= 0;
+y(nz) = sin(pi * x(nz)) ./ (pi * x(nz));
+end
 
 function scene = pointScene(n, fovDeg)
 %POINTSCENE A black n x n scene (n odd) with a 3 x 3 white point at its center.
