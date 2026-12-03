@@ -305,8 +305,43 @@ layer can go. The cost is that a window is harder to test headlessly than an HTT
   (`C:\Program Files\MATLAB\R2026b\bin\matlab.exe`). `../isetcam` is at exactly the pinned
   commit with no local changes; `../isetfise` exists.
 
-**Status.** The file-by-file plan is waiting for the user's approval. No MATLAB code, Makefile,
-AGENTS.md or ARCHITECTURE.md has changed yet, and nothing has been run in MATLAB.
+**Plan approved** (with the AGENTS.md and ARCHITECTURE.md drafts), choosing option (a) for
+ISETCam: `make deps` into `deps/isetcam/`. Since `deps/` is found from `startup_pinhole`'s own
+location, MATLAB never reads `.env`; `ISETCAM_DIR` stays an optional override from the
+environment (the Makefile exports it from `.env`). The `../isetcam` and `../isetfise` fallbacks
+were removed; ISETFise is added only when `ISETFISE_DIR` is set.
+
+**Implementation, so far**
+- Brought the `matlab/` tree, `validation/`, `docs/validation-procedure.md`, `.gitattributes` and
+  decision record 0001 over from `feature/web-app`; removed the old root copies.
+- AGENTS.md and ARCHITECTURE.md from the drafts; `docs/0002-matlab-desktop-app.md`
+  (supersedes 0001); `.env.example` (`MATLAB`, `ISETCAM_DIR`, `ISETFISE_DIR`, all optional);
+  `.gitignore` adds `deps/` and `.env`.
+- Makefile for host MATLAB (help, app, verify, clean, test, test-gui, lint, figures, reference,
+  deps, matlab-check). Batch runs set `MATLAB_PREFDIR` to `.matlab_prefs/`. Helpers in
+  `matlab/tests/`: `runPinholeTests` (excludes or selects the `GUI` tag, throws on failure),
+  `runPinholeLint` (`codeIssues`), `pinholeEnvironmentCheck`.
+- Quoting finding: escaped double quotes (`\"`) inside `matlab -batch "..."` do not survive
+  the Windows MATLAB launcher ("String is not terminated properly"); the Makefile passes
+  MATLAB text in single quotes instead.
+- `make deps` fetched ISETCam `111564f` in 19 s (988 MB including its one-commit `.git`); run
+  again, it only confirms the pin. `make matlab-check`: R2026b, Image Processing Toolbox
+  licensed, ISETCam loads from `deps/isetcam`.
+- **First run of the MATLAB tests ever:** `make test` passed all 10 tests in `test_pinhole.m`
+  (they were never run in the web-app session, which lacked the container license). `make
+  test` exits non-zero on failure (checked with a test name that matches nothing). `make lint`
+  reports no issues (not yet checked that it catches a planted one).
+- Wrote `matlab/tests/test_api.m` (12 tests: display-unit outputs checked against closed forms
+  and published values, input rejection) and ran it against the old SI-struct API: all 12 fail,
+  as they should, before the API is rewritten.
+
+**Incident: four commits landed on local `main`.** Nine seconds after I created
+`feature/matlab-app`, the user switched the checkout to `main` from their own window; I did not
+re-check the branch before committing, so the first four commits of this session were made on
+local `main`. Nothing was pushed (`origin/main` unchanged). With the user's approval the
+branch labels were moved: `git branch -f feature/matlab-app main`, switch to it, then
+`git branch -f main origin/main`. No commit was lost and no published history changed. From
+now on every commit runs with a current-branch check in the same command.
 
 ## Results
 
