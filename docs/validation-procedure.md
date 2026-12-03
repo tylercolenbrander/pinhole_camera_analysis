@@ -178,6 +178,9 @@ computed before.
 | 5.5 | Run `pinholeExplorer` again while the window is open | The same window comes to the front; no second window |
 | 5.6 | Render the star pattern at 2° with D 60 µm | A sampling warning is shown under the image |
 | 5.7 | In MATLAB: `pinhole.api.psfCase(Diameter_um=2)` | Error naming `Diameter_um` and its range 5–5000 |
+| 5.8 | Render tab: scene "image-file", **Render scene** without choosing a file | Message "Choose an image file (ImageFile) ..." and no image |
+| 5.9 | Choose a photo of your own (JPEG or PNG), rows 256, then 768, and render each | The picture appears blurred beside the sharp original; 768 rows takes visibly longer |
+| 5.10 | Choose a file that is not a supported image (e.g. a `.heic`, or a text file renamed `.png`) | A message saying it is not supported or not readable, suggesting JPEG or PNG |
 
 ## Results sheet
 

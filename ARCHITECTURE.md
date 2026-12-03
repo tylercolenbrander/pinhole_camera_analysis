@@ -42,16 +42,18 @@ matlab/              all MATLAB code
                      out, no drawing (init, psfCase, sweepCase, theoryCurves,
                      renderCase, bestTable; light is a helper they share)
   +pinhole/+api/private/  limits.m (every input's range or choices, the one
-                     place they live), the validators mustBeWithin and
-                     mustBeChoice, checkBroadband, theoryDisplay
+                     place they live), the validators mustBeWithin,
+                     mustBeChoice and mustBeImageFile, checkBroadband,
+                     theoryDisplay
   +pinhole/+app/     the frontend, the Pinhole Explorer: Explorer.m (the
                      window, a handle class); split into one file per tab
-                     if it grows much past its current ~550 lines
+                     if it grows much past its current ~600 lines
   tests/             test_pinhole.m (physics), test_api.m (pinhole.api),
                      test_app.m (the window, hidden, driven from code),
                      test_app_gui.m (real clicks, tag GUI); runPinholeTests,
                      runPinholeLint and pinholeEnvironmentCheck, which the
-                     Makefile calls
+                     Makefile calls; scratchFolder, a folder for files a
+                     test writes, under .test_tmp/ (gitignored)
   s_*.m, fise_*.m    the analysis scripts; s_explorerScreenshots.m saves a
                      picture of each Explorer tab (make screenshots)
   startup_pinhole.m  puts ISETCam and matlab/ on the path, for this session
@@ -99,7 +101,7 @@ Makefile  README.md  ARCHITECTURE.md  AGENTS.md  CLAUDE.md  WORKLOG.md
   | PSF and MTF | Compute PSF and theory | `pinhole.api.psfCase` |
   | Theory | the same button | `pinhole.api.theoryCurves` |
   | Sweep | Run sweep | `pinhole.api.sweepCase` |
-  | Render | Render scene | `pinhole.api.renderCase` |
+  | Render | Render scene (Choose image... picks the file for the "image-file" scene) | `pinhole.api.renderCase` |
   | Best diameters | shown at startup | `pinhole.api.bestTable` (reads `results/bestDiameters.csv`) |
 
 - ISETCam starts once, when the window opens (`pinhole.api.init`), without
@@ -126,6 +128,14 @@ Makefile  README.md  ARCHITECTURE.md  AGENTS.md  CLAUDE.md  WORKLOG.md
   path for non-circular pupils (`renderScene` refuses them for now).
 - **Scene:** add a case to `matlab/+pinhole/makeScene.m`; the app's list comes
   from `pinhole.makeScene("list")`.
+- **A user's image** is the scene "image-file". The window only collects the
+  path (a `uigetfile` dialog, or `chooseImageFile(path)` from code) and the
+  row count, and passes both to `pinhole.api.renderCase` unchanged. The
+  backend checks the file (`mustBeImageFile`: exists, allowed extension,
+  readable, not CMYK; `pinhole:api:fileNotFound`, `:unsupportedFile`,
+  `:unreadableImage`) and `makeScene` reads and resizes it. The allowed
+  extensions and row counts live in `limits.m`. The path is kept for the
+  session only, never saved to preferences.
 
 ## Dependencies
 
@@ -160,6 +170,9 @@ Makefile  README.md  ARCHITECTURE.md  AGENTS.md  CLAUDE.md  WORKLOG.md
   that what is plotted is exactly the `pinhole.api` result for the same
   inputs. This catches wiring errors, and any arithmetic that crept into the
   frontend.
+- Tests that need files (test images, broken files) write them with
+  `scratchFolder` under `.test_tmp/` in the repository, never in MATLAB's
+  `tempdir`, which is outside it.
 - `test_app_gui.m` types and clicks in a visible window (`matlab.uitest`) and
   is tagged `GUI`. `make test-gui` runs it; `make verify` does not, because
   it opens windows on the desktop.
@@ -179,7 +192,8 @@ Everyday:
 - `app`: open MATLAB with the Pinhole Explorer.
 - `verify`: check that it all works (lint, then test).
 - `clean`: return to the state of a fresh clone. Removes generated files
-  (`results/sweep.mat`, `.matlab_prefs/`) and keeps `.env` and `deps/`.
+  (`results/sweep.mat`, `.matlab_prefs/`, `.test_tmp/`) and keeps `.env`
+  and `deps/`.
 
 While developing:
 
@@ -188,7 +202,9 @@ While developing:
 - `lint`: run `codeIssues` on `matlab/` and `validation/`; fail on any issue.
 - `figures`: rerun the analysis scripts that write `figures/` and `results/`.
   `s_pinholeSweep` reuses `results/sweep.mat` when its parameters match;
-  `make clean` first to recompute it (about 9 minutes).
+  `make clean` first to recompute it (about 9 minutes). The parameters are
+  variables at the top of each script; the README lists the rules for
+  changing them.
 - `screenshots`: save a picture of each Explorer tab in
   `figures/explorer-*.png` (opens a window for about a minute).
 - `reference`: run the independent reference checks in `validation/`, with

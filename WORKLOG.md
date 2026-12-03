@@ -408,6 +408,58 @@ ran `git fetch origin feature/matlab-app` directly instead of through a Makefile
   the only one installed here besides MATLAB, and everything ran).
 - The full validation procedure, run by a person, with the results sheet filled in.
 
+## 2026-12-03: A scene on the first tab (declined); your own image; rerunning the analysis
+
+**Scene on the first tab: declined.** The user asked for a scene beside the PSF and MTF on
+the first tab. I planned it (one more `renderCase` call per Compute, 2–6 s longer). The user
+decided against it because of the extra time: scenes stay on the Render tab. Nothing changed.
+
+**Your own image on the Render tab.**
+- *Questions answered.* The zebra is ISETCam's sample `data/images/rgb/zebra.jpg`, resized
+  to 384 rows and treated as an LCD display at 100 cd/m². "Recompute with make figures" meant
+  the Makefile target that reruns the analysis scripts; the app's note didn't say where to run
+  it.
+- *User decisions:* the user chooses the image size (rows); the Best diameters note is reworded;
+  a rejected HEIC/RAW file shows the message and suggests exporting as JPEG or PNG.
+- *Built.*
+  - New scene "image-file" in `pinhole.makeScene`, with `ImageFile` and `Rows`. Grayscale
+    images become RGB, indexed images go through their color map, only the first frame is
+    used, and alpha is ignored.
+  - `pinhole.api.renderCase` gets `ImageFile` and `ImageRows` (choices 256/384/512/768, in
+    `limits.m`, with the allowed extensions jpg/jpeg/png/tif/tiff/bmp/gif).
+  - A new validator, `mustBeImageFile`, raises `pinhole:api:fileNotFound`,
+    `:unsupportedFile` (wrong extension, or CMYK) and `:unreadableImage`, with an "export it
+    as JPEG or PNG" hint. A missing file for "image-file" raises `:invalidInput`.
+  - In the window: a **Choose image...** button (`uigetfile`, filtered from `limits`), a
+    **Rows** drop-down, and the chosen path under the controls. Both controls are enabled
+    only for "image-file". The path is passed unchanged and kept for the session only.
+  - Best diameters note now reads "Precomputed by s_pinholeSweep ... To recompute, run
+    make figures in a terminal in this repository's folder (see the README), then reopen the
+    Explorer."
+- *Tests, written first and seen failing* (the feature didn't exist):
+  - `test_api`: an image-file render (rows, geometry in degrees → mm and m, description),
+    and every rejection with its identifier and the JPEG/PNG hint.
+  - `test_pinhole`: grayscale PNG (aspect ratio kept), indexed GIF (red stays red).
+  - `test_app`: what the window plots is exactly the `renderCase` result; the message when
+    no file is chosen.
+  - `test_app_gui`: choosing "image-file" enables the two controls.
+  - Test files are written by a new helper, `scratchFolder`, under `.test_tmp/` in the
+    repository (gitignored, removed by `make clean`), because MATLAB's `tempdir` is outside
+    the repository. MATLAB's `imwrite` can't write CMYK, so that test file is written with
+    the `Tiff` class.
+
+**README: rerunning the analysis.** The user asked for detailed steps for `make figures` and
+how to change the sweep parameters. Added a section listing what each script writes and how
+long it takes, step-by-step instructions (`make clean` to force a recompute; the sweep notices
+changed parameters by itself; reopen the Explorer to see the new table), and the rules for
+editing the `%% Parameters` block of `s_pinholeSweep.m`:
+- `monoWaves` must include 550 and sit on the 400:25:700 grid.
+- `sources` must start with `'EE'`.
+- At most 5 object distances, including 1 m (for `s_pinholeRender`).
+- Keep the best diameter inside the range of `D`.
+- `L` is repeated in three scripts.
+- `make verify` checks the published 229 µm row, so changing `L` fails that test.
+
 ## Results
 
 L = 50 mm. Diameters in µm. Theory columns for the broadband rows use 555 nm. The full table is in
@@ -482,16 +534,21 @@ L = 50 mm. Diameters in µm. Theory columns for the broadband rows use 555 nm. T
   the mask (`oiCompute` rebuilds a circular pupil), the 180° rotation check, and a shape
   preview in the window (the mask image returned by `pinhole.api`, drawn as is).
 - **v2: scene.** Add scenes in `pinhole.makeScene` (the window's list comes from
-  `pinhole.makeScene("list")`): zone plate, HDR point sources, more natural images, the user's
-  own images (picked in the window, with size and type validated in `pinhole.api`), a 3-D
-  scene with objects at several depths.
+  `pinhole.makeScene("list")`): zone plate, HDR point sources, more natural images, a 3-D
+  scene with objects at several depths. (The user's own image is done: scene "image-file".)
+  Possible follow-ups: honor the EXIF rotation of phone photos; accept ISETCam
+  multispectral scene files (`.mat`) for real radiance instead of display RGB.
+- **Sweep parameters are hard-coded in three scripts.** `L` appears in `s_pinholeTheory`,
+  `s_pinholeSweep` and `s_pinholeRender`, and the Best diameters note in the window says
+  L = 50 mm. Consider one shared parameter file, or `make figures` variables, so a change is
+  made once and the note comes from the backend.
 - **Long computations.** A broadband sweep takes minutes and blocks MATLAB while it runs; the
   window shows a progress dialog. Consider making it cancelable (checked between diameters in
   `pinhole.sweep`) and caching results for inputs already computed.
 - **Best-diameter table formatting.** The window's table pads values with zeros (168.6000);
   `uitable` has no number format for table data. If it matters, `pinhole.api.bestTable`
   could return the values as formatted text for display (backend formatting).
-- **Explorer size.** `Explorer.m` is about 530 lines; split it into one file per tab when the
+- **Explorer size.** `Explorer.m` is about 580 lines; split it into one file per tab when the
   v2 shape and scene work adds to it.
 - **The web app, parked.** `feature/web-app` stays as it was left (unverified: the container
   license was never activated). Revisit it only if people without MATLAB need access.
