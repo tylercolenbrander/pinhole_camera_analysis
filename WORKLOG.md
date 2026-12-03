@@ -391,6 +391,12 @@ now on every commit runs with a current-branch check in the same command.
 - `make verify`: lint clean, 28 tests pass: `test_pinhole` 9 (its old struct-API test was
   replaced by `test_api`), `test_api` 12, `test_app` 7. `make test-gui`: 3 pass.
 
+**Pushed.** At the user's request, added `make push` (pushes the current branch to `origin`;
+refuses `main` and a detached HEAD; no `-u`, so no upstream is written to git configuration)
+and pushed `feature/matlab-app` with it; no pull request opened. Slip: to confirm the push I
+ran `git fetch origin feature/matlab-app` directly instead of through a Makefile target
+(read-only, but against the rule that network commands run only in Makefile targets).
+
 **Not verified**
 - `make verify` from a fresh clone on another machine (only this one, with MATLAB already
   installed); macOS or Linux at all (the Makefile and `startup_pinhole` are written for both).
