@@ -1,0 +1,130 @@
+classdef test_app < matlab.unittest.TestCase
+    %TEST_APP Tests of the Pinhole Explorer, driven from code with the window hidden.
+    %
+    %   Run with:  make test TEST_NAME='test_app/*'
+    %
+    %   Each test sets controls, calls a button's method, and checks that
+    %   what is plotted is exactly what pinhole.api returns for the same
+    %   inputs.  That catches wiring errors between controls and backend,
+    %   and any arithmetic (a unit conversion, a rescaling) in the frontend.
+    %   Nothing here checks how the window looks.
+
+    properties
+        App
+    end
+
+    methods (TestMethodSetup)
+        function openApp(tc)
+            tc.App = pinhole.app.Explorer(Visible=false);
+            tc.addTeardown(@delete, tc.App);
+        end
+    end
+
+    methods (Test)
+        function controlsUseBackendLimitsAndLists(tc)
+            info = pinhole.api.init();
+            a = tc.App;
+            tc.verifyEqual(a.DiameterField.Limits, info.limits.Diameter_um);
+            tc.verifyEqual(a.ImageDistanceField.Limits, info.limits.ImageDistance_mm);
+            tc.verifyEqual(a.ObjectDistanceField.Limits, info.limits.ObjectDistance_m);
+            tc.verifyEqual(a.WavelengthField.Limits, info.limits.Wavelength_nm);
+            tc.verifyEqual(a.PupilSamplesField.Limits, info.limits.PupilSamples);
+            tc.verifyEqual(a.SweepCountField.Limits, info.limits.NDiameters);
+            tc.verifyEqual(a.FieldOfViewField.Limits, info.limits.FieldOfView_deg);
+            tc.verifyEqual(string(a.SourceDrop.Items), info.limits.Sources);
+            tc.verifyEqual(a.NPixelsDrop.ItemsData, info.limits.NPixels);
+            tc.verifyEqual(string(a.ShapeDrop.Items), info.shapes);
+            tc.verifyEqual(string(a.SceneDrop.Items), info.scenes);
+        end
+
+        function psfPlotsExactlyTheApiResult(tc)
+            a = tc.App;
+            a.DiameterField.Value = 300;
+            a.InfinityCheck.Value = false;
+            a.ObjectDistanceField.Value = 1;
+            a.WavelengthField.Value = 450;
+            a.computePsf();
+
+            expected = pinhole.api.psfCase(Diameter_um=300, ObjectDistance_m=1, ...
+                Wavelength_nm=450);
+            tc.verifyEqual(a.LastError, "");
+            tc.verifyEqual(a.LastPsf, expected);
+
+            img = findobj(a.PsfAxes, 'Type', 'image');
+            tc.verifyEqual(img.CData, expected.psf.image);
+            tc.verifyEqual(img.XData([1 end]), expected.psf.x_um([1 end]));
+
+            mtf = findobj(a.MtfAxes, 'Type', 'line');
+            tc.verifyEqual(mtf.XData, expected.mtf.freq_cyc_per_mm);
+            tc.verifyEqual(mtf.YData, expected.mtf.values);
+        end
+
+        function theoryPlotsExactlyTheApiResult(tc)
+            a = tc.App;
+            a.SourceDrop.Value = "EE";
+            a.computePsf();
+            expected = pinhole.api.theoryCurves(ImageDistance_mm=50, ...
+                ObjectDistance_m=Inf, Source="EE", Wavelength_nm=550);
+            tc.verifyEqual(a.LastTheory, expected);
+            lines = findobj(a.TheoryAxes, 'Type', 'line');
+            blur = findobj(lines, 'DisplayName', 'Geometric blur');
+            airy = findobj(lines, 'DisplayName', 'Airy diameter');
+            tc.verifyEqual(blur.XData, expected.diameters_um);
+            tc.verifyEqual(blur.YData, expected.geometricBlur_um);
+            tc.verifyEqual(airy.YData, expected.airyDiameter_um);
+            % Reference lines are hidden from the legend, so findall, not findobj
+            crossover = findall(a.TheoryAxes, 'Type', 'constantline', ...
+                'Label', '9.3.3 crossover');
+            tc.verifyEqual(crossover.Value, expected.crossover_um);
+        end
+
+        function sweepPlotsExactlyTheApiResult(tc)
+            a = tc.App;
+            a.SweepMinField.Value = 150;
+            a.SweepMaxField.Value = 350;
+            a.SweepCountField.Value = 5;
+            a.runSweep();
+            expected = pinhole.api.sweepCase(DiameterMin_um=150, DiameterMax_um=350, ...
+                NDiameters=5);
+            tc.verifyEqual(a.LastError, "");
+            tc.verifyEqual(a.LastSweep, expected);
+            mtf = findobj(a.SweepMtfAxes, 'Type', 'line');
+            ee  = findobj(a.SweepEeAxes, 'Type', 'line');
+            tc.verifyEqual(mtf.XData, expected.diameters_um);
+            tc.verifyEqual(mtf.YData, expected.mtf50_cyc_per_mm);
+            tc.verifyEqual(ee.YData, expected.ee50_um);
+        end
+
+        function renderPlotsExactlyTheApiResult(tc)
+            a = tc.App;
+            a.SceneDrop.Value = "star-pattern";
+            a.renderScene();
+            expected = pinhole.api.renderCase(Scene="star-pattern", Diameter_um=229);
+            tc.verifyEqual(a.LastError, "");
+            tc.verifyEqual(a.LastRender.image, expected.image);
+            img = findobj(a.RenderAxes, 'Type', 'image');
+            tc.verifyEqual(img.CData, expected.image);
+            tc.verifyEqual(img.XData, expected.imageX_mm);
+            tc.verifyEqual(img.YData, expected.imageY_mm);
+            tc.verifyEqual(a.OiWindowButton.Enable, matlab.lang.OnOffSwitchState.on);
+        end
+
+        function errorClearsThePanelAndKeepsTheMessage(tc)
+            a = tc.App;
+            a.computePsf();
+            tc.assertNotEmpty(findobj(a.PsfAxes, 'Type', 'image'));
+            a.SourceDrop.Value = "EE";
+            a.NPixelsDrop.Value = 2048;          % the backend refuses this for broadband
+            a.computePsf();
+            tc.verifySubstring(a.LastError, "Broadband light supports NPixels");
+            tc.verifyEmpty(a.LastPsf);
+            tc.verifyEmpty(findobj(a.PsfAxes, 'Type', 'image'));
+            tc.verifyEqual(a.MetricsText.Value, {''});
+            tc.verifyEqual(a.ComputeButton.Enable, matlab.lang.OnOffSwitchState.on);
+        end
+
+        function bestTableIsTheApiTable(tc)
+            tc.verifyEqual(tc.App.BestTable.Data, pinhole.api.bestTable());
+        end
+    end
+end
