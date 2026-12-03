@@ -97,6 +97,32 @@ tc.verifyEqual(m1.mtf50, m2.mtf50, 'RelTol', 0.02);
 tc.verifyEqual(m1.ee50,  m2.ee50,  'RelTol', 0.02);
 end
 
+%% Extension points and the web-app API layer
+
+function testCircleShapeIsDefaultPupil(tc)
+% Shape="circle" must reproduce the original (no aperture mask) result.
+L = tc.TestData.L; D = 0.25e-3;
+w1 = pinhole.createWvf(D, L, 1, 550);
+w2 = pinhole.createWvf(D, L, 1, 550, Shape="circle");
+tc.verifyEqual(wvfGet(w2, 'psf'), wvfGet(w1, 'psf'));
+tc.verifyError(@() pinhole.aperture("triangle"), 'pinhole:aperture:unknownShape');
+tc.verifyError(@() pinhole.makeScene("nope", 10), 'pinhole:makeScene:unknownScene');
+end
+
+function testApiPsfCaseMatchesDirectCalculation(tc)
+% pinhole.api.psfCase must return the same metrics as the package.
+L = tc.TestData.L; D = 0.229e-3;
+p = struct('D', D, 'L', L, 'dObj', Inf, 'source', 'mono', 'waveNM', 550, ...
+    'shape', 'circle', 'nPixels', 1024, 'pupilSamples', 128);
+out = pinhole.api.psfCase(p);
+[wvf, info] = pinhole.createWvf(D, L, Inf, 550);
+m = pinhole.psfMetrics(wvfGet(wvf, 'psf'), info.dx, D);
+tc.verifyEqual(out.metrics.mtf50, m.mtf50, 'RelTol', 1e-12);
+tc.verifyEqual(out.metrics.ee50,  m.ee50,  'RelTol', 1e-12);
+tc.verifyEqual(max(out.psf.image(:)), 1, 'AbsTol', 1e-12);
+tc.verifyEqual(numel(out.psf.x), size(out.psf.image, 1));
+end
+
 %% Metrics helpers
 
 function testBestDiameterParabola(tc)

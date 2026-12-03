@@ -27,7 +27,7 @@
 %% Initialize
 startup_pinhole;
 ieInit;
-repoDir = fileparts(mfilename('fullpath'));
+repoDir = fileparts(fileparts(mfilename('fullpath')));   % repository root (this script is in matlab/)
 
 %% Parameters
 L    = 0.050;                                  % pinhole-to-image (m)

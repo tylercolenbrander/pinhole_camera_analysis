@@ -1,0 +1,5 @@
+# Line endings: LF everywhere, so diffs and MATLAB files are identical on Windows and macOS
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.mat binary

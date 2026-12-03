@@ -19,7 +19,7 @@
 %% Initialize
 startup_pinhole;
 ieInit;
-repoDir = fileparts(mfilename('fullpath'));
+repoDir = fileparts(fileparts(mfilename('fullpath')));   % repository root (this script is in matlab/)
 
 %% Parameters
 L    = 0.050;     % pinhole-to-image (m)
@@ -43,18 +43,14 @@ labels = {'Too small', 'Best', 'Too large'};
 fprintf('Best diameter %.0f um from the %s\n', Dbest*1e6, bestSource);
 
 %% Scenes
-% Slanted edge (equal-energy illuminant) for the MTF cross-check
-% A near-vertical edge (about 7 deg), as ISO 12233 recommends.
-edgeSlope = 8;
-sceneEdge = sceneCreate('slanted edge', 512, edgeSlope);
-sceneEdge = sceneSet(sceneEdge, 'fov', fov);
+% Slanted edge (equal-energy illuminant) for the MTF cross-check.
+% A near-vertical edge (slope 8, about 7 deg), as ISO 12233 recommends.
+[sceneEdge, edgeInfo] = pinhole.makeScene("slanted-edge", fov);
+edgeSlope = edgeInfo.edgeSlope;
 
 % A natural image for display
 % (zebra stripes show resolution well; hats.jpg is posterized in the source)
-img = im2double(imread(fullfile(isetRootPath, 'data', 'images', 'rgb', 'zebra.jpg')));
-img = imresize(img, [384 NaN]);
-sceneNat = sceneFromFile(img, 'rgb', 100, displayCreate('LCD-Apple'));
-sceneNat = sceneSet(sceneNat, 'fov', fov);
+sceneNat = pinhole.makeScene("zebra", fov);
 
 %% Render
 oiNat  = cell(1, numel(Dlist));
@@ -73,20 +69,9 @@ for ii = 1:numel(Dlist)
     [wvf, info] = pinhole.createWvf(Dlist(ii), L, dObj, 400:25:700);
     m = pinhole.psfMetrics(pinhole.broadbandPSF(wvf, 'EE'), info.dx, Dlist(ii));
     mtfPSF(ii) = m.mtf50;
-
-    lum = oiGet(oiEdge{ii}, 'illuminance');
-    sz  = size(lum);
-    roi = lum(round(sz(1)*0.25):round(sz(1)*0.75), round(sz(2)*0.25):round(sz(2)*0.75));
-    dxMM = oiGet(oiEdge{ii}, 'sample spacing', 'mm');
-    r = ISO12233(repmat(roi, [1 1 3]), dxMM(1), [1 1 1]/3, 'none');
-    % ISO12233 reports mtf50 on a fixed 0.2 cyc/mm grid, too coarse at
-    % pinhole frequencies (~2 cyc/mm), so interpolate its luminance MTF.
-    k = find(r.mtf(:, end) <= 0.5, 1);
-    f50 = interp1(r.mtf(k-1:k, end), r.freq(k-1:k), 0.5);
-    % ISO12233 measures frequency along the pixel rows, not along the
-    % edge normal; divide by cos(edge angle) to get the frequency normal
-    % to the edge.  (Checked: slopes 1.33, 4 and 8 then agree to 0.1%.)
-    mtfEdge(ii) = f50 / cosd(atand(1/edgeSlope));
+    % ISO 12233 with the grid-interpolation and edge-angle corrections
+    % (checked: slopes 1.33, 4 and 8 then agree to 0.1%).
+    mtfEdge(ii) = pinhole.edgeMTF50(oiEdge{ii}, edgeSlope);
 end
 T = table(round(Dlist'*1e6), mtfPSF', mtfEdge', 'VariableNames', ...
     {'D_um', 'MTF50_PSF_cyc_per_mm', 'MTF50_slantedEdge_cyc_per_mm'});

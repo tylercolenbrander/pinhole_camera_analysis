@@ -18,7 +18,7 @@ arguments
     name (1,:) char {mustBeValidVariableNameish}
 end
 
-repoDir = fileparts(fileparts(mfilename('fullpath')));
+repoDir = fileparts(fileparts(fileparts(mfilename('fullpath'))));   % repository root
 outDir  = fullfile(repoDir, 'figures');
 if ~isfolder(outDir), mkdir(outDir); end
 fname = fullfile(outDir, [name '.png']);
