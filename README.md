@@ -42,6 +42,64 @@ and your MATLAB path and preferences are never changed.
 it prints nothing, copy `.env.example` to `.env` and set `MATLAB=` to the full path of
 `matlab.exe` (for example `C:/Program Files/MATLAB/R2026b/bin/matlab.exe`).
 
+### Getting the tools, step by step
+
+Skip any step whose check already works. The checks are typed in **Git Bash** on Windows (it
+comes with Git, step 2) or in **Terminal** on macOS and Linux.
+
+**1. MATLAB R2026b and the Image Processing Toolbox**
+
+1. Get a license and the installer. Stanford users: [software.stanford.edu](https://software.stanford.edu),
+   search for MATLAB, and follow the link to MathWorks. Everyone else:
+   [mathworks.com/downloads](https://www.mathworks.com/downloads) with your own or your
+   school's license.
+2. Run the installer, sign in, and choose release **R2026b**.
+3. On the product list, tick **MATLAB** and **Image Processing Toolbox**. Nothing else is needed.
+4. Check: start MATLAB and type `ver` in its Command Window. The MATLAB line must end in
+   `(R2026b)`, and `Image Processing Toolbox` must be in the list. If the toolbox is missing,
+   rerun the installer (or use **Home > Add-Ons > Get Add-Ons**) and add it.
+
+**2. Git**
+
+- **Windows:** download **Git for Windows** from [git-scm.com/downloads/win](https://git-scm.com/downloads/win)
+  and run it, keeping the default choices. It also installs **Git Bash**, the terminal every
+  command in this README runs in (Start menu, "Git Bash").
+- **macOS:** in Terminal, run `xcode-select --install` and accept. This installs the Xcode
+  Command Line Tools, which include both Git and Make (so step 3 is done too).
+- **Linux:** `sudo apt install git` (Ubuntu, Debian) or `sudo dnf install git` (Fedora).
+- Check: `git --version` prints a version.
+
+**3. GNU Make**
+
+- **Windows** (the setup this project was tested on, GnuWin32 Make 3.81):
+  1. Open [gnuwin32.sourceforge.net/packages/make.htm](https://gnuwin32.sourceforge.net/packages/make.htm)
+     and download **Setup** for "Complete package, except sources".
+  2. Run it with the default choices. It installs into `C:\Program Files (x86)\GnuWin32`.
+  3. Add its `bin` folder to your `PATH`: press the Windows key, type **environment
+     variables**, open **Edit environment variables for your account**, select **Path**, press
+     **Edit**, then **New**, and enter `C:\Program Files (x86)\GnuWin32\bin`. Press **OK** twice.
+  4. Close and reopen Git Bash so it sees the new `PATH`.
+
+  Any other GNU Make on the `PATH` should also work (for example `winget install ezwinports.make`
+  in PowerShell, which sets the `PATH` itself), but only GnuWin32 has been tested.
+- **macOS:** done by `xcode-select --install` in step 2.
+- **Linux:** `sudo apt install make` or `sudo dnf install make`.
+- Check: `make --version` prints `GNU Make 3.81` or newer.
+
+**4. This repository**
+
+In Git Bash or Terminal, go to the folder where you keep projects and clone it:
+
+```bash
+cd ~/Documents     # or wherever you like
+git clone https://github.com/tylercolenbrander/pinhole_camera_analysis.git
+cd pinhole_camera_analysis
+```
+
+If the repository is private, GitHub asks you to sign in; ask its owner for access first. Then
+continue with the quick start below: `make deps` fetches ISETCam, and `make matlab-check`
+confirms that MATLAB, the toolbox and ISETCam are all found.
+
 ## Quick start
 
 From the repository folder, in Git Bash (Windows) or a terminal (macOS/Linux):
