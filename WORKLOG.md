@@ -612,6 +612,18 @@ Planted bugs, all caught and reverted:
 - The light theme, and macOS/Linux.
 - Level 6 of the validation procedure run by a person.
 
+**Later the same session.**
+- Added the open item "Check the render pupil-grid problem" (user to check).
+- Pushed `feature/pinhole-shapes` and `feature/matlab-app` with `make push` (user approved).
+  `make push` pushes the checked-out branch, so I switched to `feature/matlab-app` for the
+  push and back.
+- README: new "Getting the tools, step by step" under "What you need on your computer":
+  MATLAB and the toolbox, Git, GNU Make and cloning, for Windows, macOS and Linux. The
+  Windows Make steps follow this host's setup (GnuWin32 Make 3.81 in
+  `C:\Program Files (x86)\GnuWin32\bin`, Git for Windows 2.55). Not verified: the
+  download pages and installer screens as of today, the winget alternative, and the macOS
+  and Linux steps. Nothing was installed on this host.
+
 ## Results
 
 L = 50 mm. Diameters in µm. Theory columns for the broadband rows use 555 nm. The full table is in
