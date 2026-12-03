@@ -24,6 +24,10 @@ function lim = limits()
 %     BroadbandMaxDiameters - Most diameters in a broadband sweep (each
 %                          costs 13 wavelengths)
 %     SweepMinRatio      - Smallest DiameterMax_um / DiameterMin_um
+%     ImageRows          - Rows a user's image is resized to (choices);
+%                          more rows render more slowly
+%     ImageFileExtensions - File types accepted for a user's image (choices,
+%                          lower case, without the dot)
 %
 %   See also pinhole.api.init.
 
@@ -41,4 +45,6 @@ lim.Sources               = ["mono" "EE" "tungsten" "D65"];
 lim.BroadbandMaxPixels    = 1024;
 lim.BroadbandMaxDiameters = 21;
 lim.SweepMinRatio         = 1.2;
+lim.ImageRows             = [256 384 512 768];
+lim.ImageFileExtensions   = ["jpg" "jpeg" "png" "tif" "tiff" "bmp" "gif"];
 end

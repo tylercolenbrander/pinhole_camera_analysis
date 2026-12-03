@@ -7,7 +7,15 @@ function out = renderCase(opts)
 %
 %   Name-Value inputs (ranges in limits(), returned by pinhole.api.init)
 %     Scene            - One of pinhole.makeScene("list"). Default "slanted-edge".
+%                        "image-file" renders the image named by ImageFile.
 %     FieldOfView_deg  - Angle the scene subtends at the pinhole. Default 16.
+%     ImageFile        - Path to an image (JPEG, PNG, TIFF, BMP or GIF; see
+%                        limits()), required when Scene is "image-file" and
+%                        ignored otherwise.  Its pixel values are treated as
+%                        an LCD display at 100 cd/m^2, like the zebra.
+%     ImageRows        - Rows the image is resized to, keeping its aspect
+%                        ratio (one of limits().ImageRows). Default 384.
+%                        Used only with "image-file".
 %     Diameter_um, ImageDistance_mm, ObjectDistance_m, Shape - as in
 %                        pinhole.api.psfCase
 %
@@ -27,7 +35,9 @@ function out = renderCase(opts)
 %                      PSF, for comparison with the edge value, or NaN
 %     oi             - The ISETCam optical image, for oiWindow
 %
-%   Errors: pinhole:api:outOfRange, :invalidChoice.
+%   Errors: pinhole:api:outOfRange, :invalidChoice, :invalidInput (no
+%   ImageFile for "image-file"), :fileNotFound, :unsupportedFile,
+%   :unreadableImage.
 %
 %   See also pinhole.renderScene, pinhole.makeScene, pinhole.edgeMTF50.
 
@@ -38,16 +48,28 @@ arguments
     opts.ImageDistance_mm (1,1) double {mustBeWithin(opts.ImageDistance_mm, "ImageDistance_mm")} = 50
     opts.ObjectDistance_m (1,1) double {mustBeWithin(opts.ObjectDistance_m, "ObjectDistance_m")} = Inf
     opts.Shape            (1,1) string = "circle"
+    opts.ImageRows        (1,1) double = 384
+    opts.ImageFile        (1,1) string {mustBeImageFile} = ""
 end
 mustBeChoice(opts.Scene, pinhole.makeScene("list"), "Scene");
 mustBeChoice(opts.Shape, pinhole.aperture("list"), "Shape");
+lim = limits();
+mustBeChoice(opts.ImageRows, lim.ImageRows, "ImageRows");
+if opts.Scene == "image-file" && opts.ImageFile == ""
+    error('pinhole:api:invalidInput', ...
+        'Choose an image file (ImageFile) for the "image-file" scene.');
+end
 
 % Display units -> SI
 D    = opts.Diameter_um * 1e-6;
 L    = opts.ImageDistance_mm * 1e-3;
 dObj = opts.ObjectDistance_m;
 
-[scene, sInfo] = pinhole.makeScene(opts.Scene, opts.FieldOfView_deg);
+sceneArgs = {};
+if opts.Scene == "image-file"
+    sceneArgs = {"ImageFile", opts.ImageFile, "Rows", opts.ImageRows};
+end
+[scene, sInfo] = pinhole.makeScene(opts.Scene, opts.FieldOfView_deg, sceneArgs{:});
 [oi, notes]    = pinhole.renderScene(scene, D, L, dObj, Shape=opts.Shape);
 
 out.image       = toUint8(oiGet(oi, 'rgb'));

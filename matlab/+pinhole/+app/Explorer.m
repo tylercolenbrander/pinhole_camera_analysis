@@ -15,6 +15,8 @@ classdef Explorer < handle
     %     computePsf      - PSF, MTF, metrics and theory curves
     %     runSweep        - Metrics over a range of diameters
     %     renderScene     - A test scene imaged through the pinhole
+    %     chooseImageFile - The image for the "image-file" scene (a file
+    %                       dialog, or a path given by the caller)
     %     openInOiWindow  - The last rendering in ISETCam's oiWindow
     %
     %   The last result of each call is kept (LastPsf, LastTheory,
@@ -46,9 +48,13 @@ classdef Explorer < handle
 
         % Render inputs
         SceneDrop
+        ChooseImageButton
+        ImageRowsDrop
+        ImageFileLabel
         FieldOfViewField
         RenderButton
         OiWindowButton
+        ImageFile   string = ""     % path chosen for the "image-file" scene
 
         % Outputs
         Tabs
@@ -141,6 +147,8 @@ classdef Explorer < handle
             done = app.busy("Rendering the scene ...");  %#ok<NASGU>
             try
                 args = [{"Scene", app.SceneDrop.Value, ...
+                    "ImageFile", app.ImageFile, ...
+                    "ImageRows", app.ImageRowsDrop.Value, ...
                     "FieldOfView_deg", app.FieldOfViewField.Value, ...
                     "Diameter_um", app.DiameterField.Value, ...
                     "Shape", app.ShapeDrop.Value}, app.geometryInputs];
@@ -155,6 +163,31 @@ classdef Explorer < handle
             app.drawRender(render);
             app.OiWindowButton.Enable = "on";
             app.StatusLabel.Text = "Scene rendered.";
+        end
+
+        function chooseImageFile(app, file)
+            %CHOOSEIMAGEFILE Pick the image for the "image-file" scene.
+            %   app.chooseImageFile()      opens a file dialog
+            %   app.chooseImageFile(file)  uses the given path (tests)
+            %   The path is passed to pinhole.api.renderCase unchanged,
+            %   which checks it when the scene is rendered.
+            arguments
+                app
+                file (1,1) string = missing
+            end
+            if ismissing(file)
+                patterns = strjoin("*." + app.Info.limits.ImageFileExtensions, ";");
+                [name, folder] = uigetfile({char(patterns), 'Images'}, ...
+                    'Choose an image to render');
+                figure(app.Figure);             % the dialog takes the focus
+                if isequal(name, 0)
+                    return                      % cancelled: keep the last choice
+                end
+                file = string(fullfile(folder, name));
+            end
+            app.ImageFile = file;
+            app.ImageFileLabel.Text = char(file);
+            app.ImageFileLabel.Tooltip = char(file);
         end
 
         function openInOiWindow(app)
@@ -467,12 +500,19 @@ classdef Explorer < handle
             app.SweepEeAxes = uiaxes(g);
 
             t = uitab(app.Tabs, Title="Render");
-            g = uigridlayout(t, [3 2], RowHeight={34, '2x', '1x'}, ColumnWidth={'2x', '1x'});
-            row = uigridlayout(g, [1 6], ColumnWidth={'fit', 140, 'fit', 60, 'fit', 'fit'}, ...
-                Padding=0);
+            g = uigridlayout(t, [4 2], RowHeight={34, 22, '2x', '1x'}, ColumnWidth={'2x', '1x'});
+            row = uigridlayout(g, [1 9], ...
+                ColumnWidth={'fit', 120, 'fit', 'fit', 70, 'fit', 60, 'fit', 'fit'}, Padding=0);
             row.Layout.Column = [1 2];
             uilabel(row, Text="Scene");
-            app.SceneDrop = uidropdown(row, Items=app.Info.scenes, Value=app.Info.scenes(1));
+            app.SceneDrop = uidropdown(row, Items=app.Info.scenes, Value=app.Info.scenes(1), ...
+                ValueChangedFcn=@(~, ~) app.syncEnable());
+            app.ChooseImageButton = uibutton(row, Text="Choose image...", ...
+                ButtonPushedFcn=@(~, ~) app.chooseImageFile());
+            uilabel(row, Text="Rows");
+            app.ImageRowsDrop = uidropdown(row, Items=string(lim.ImageRows), ...
+                ItemsData=lim.ImageRows, Value=384, ...
+                Tooltip="Rows the image is resized to; more rows render more slowly");
             uilabel(row, Text="Field of view (°)");
             app.FieldOfViewField = uieditfield(row, 'numeric', Value=16, ...
                 Limits=lim.FieldOfView_deg);
@@ -480,24 +520,36 @@ classdef Explorer < handle
                 ButtonPushedFcn=@(~, ~) app.renderScene());
             app.OiWindowButton = uibutton(row, Text="Open in oiWindow", Enable="off", ...
                 ButtonPushedFcn=@(~, ~) app.openInOiWindow());
+            app.ImageFileLabel = uilabel(g, Text="No image file chosen", ...
+                FontColor=[0.4 0.4 0.4]);
+            app.ImageFileLabel.Layout.Row = 2; app.ImageFileLabel.Layout.Column = [1 2];
             app.RenderAxes = uiaxes(g);
-            app.RenderAxes.Layout.Row = [2 3];
+            app.RenderAxes.Layout.Row = [3 4]; app.RenderAxes.Layout.Column = 1;
             app.SceneAxes = uiaxes(g);
+            app.SceneAxes.Layout.Row = 3; app.SceneAxes.Layout.Column = 2;
             app.SceneAxes.Toolbar.Visible = "off";      % it covered the title
             app.RenderText = uitextarea(g, Editable="off");
+            app.RenderText.Layout.Row = 4; app.RenderText.Layout.Column = 2;
 
             t = uitab(app.Tabs, Title="Best diameters");
             g = uigridlayout(t, [2 1], RowHeight={'fit', '1x'});
-            uilabel(g, WordWrap="on", Text="Precomputed by the full sweep " + ...
+            uilabel(g, WordWrap="on", Text="Precomputed by s_pinholeSweep " + ...
                 "(results/bestDiameters.csv; L = 50 mm; diameters in µm). " + ...
-                "Recompute with make figures (about 9 minutes).");
+                "To recompute, run make figures in a terminal in this " + ...
+                "repository's folder (see the README), then reopen the Explorer.");
             app.BestTable = uitable(g);
+            app.syncEnable();
         end
 
         function syncEnable(app)
             %SYNCENABLE Enable only the inputs that apply.
             app.ObjectDistanceField.Enable = ~app.InfinityCheck.Value;
             app.WavelengthField.Enable = app.SourceDrop.Value == "mono";
+            if ~isempty(app.SceneDrop)          % the Render tab is built after the controls
+                isImage = app.SceneDrop.Value == "image-file";
+                app.ChooseImageButton.Enable = isImage;
+                app.ImageRowsDrop.Enable = isImage;
+            end
         end
     end
 end

@@ -1,18 +1,24 @@
-function [scene, info] = makeScene(name, fovDeg)
+function [scene, info] = makeScene(name, fovDeg, opts)
 %MAKESCENE Build one of the named test scenes used for rendering.
 %
 %   names         = pinhole.makeScene("list")
 %   [scene, info] = pinhole.makeScene(name, fovDeg)
+%   [scene, info] = pinhole.makeScene("image-file", fovDeg, ImageFile=f, Rows=384)
 %
 %   This is the single place where the rendering scenes are defined.  To
 %   add a scene (v2: zone plate, HDR point sources, other natural images,
-%   user-supplied images, a 3-D scene), add a case here, add its name to
-%   NAMES; the app's scene list follows automatically.
+%   a 3-D scene), add a case here, add its name to NAMES; the app's scene
+%   list follows automatically.
 %
 %   Inputs
 %     name   - Scene name; one of pinhole.makeScene("list")
 %     fovDeg - Horizontal field of view: the angle the scene subtends at
 %              the pinhole (degrees)
+%
+%   Name-Value inputs (only for "image-file")
+%     ImageFile - Path to an image file imread can read (required)
+%     Rows      - Rows to resize the image to, keeping its aspect ratio
+%                 (default 384, as for the zebra)
 %
 %   Outputs
 %     scene - ISETCam scene
@@ -28,15 +34,23 @@ function [scene, info] = makeScene(name, fovDeg)
 %                      on the LCD-Apple display model at 100 cd/m^2.
 %     "star-pattern" - Radial lines (16), 384 px, equal energy; shows
 %                      blur in every orientation.
+%     "image-file"   - A user's image (ImageFile), treated like the zebra:
+%                      pixel values shown on the LCD-Apple display model at
+%                      100 cd/m^2.  Grayscale images become RGB; indexed
+%                      images (GIF) go through their color map; only the
+%                      first frame of a multi-frame file is used; the
+%                      alpha channel and any EXIF rotation are ignored.
 %
 %   See also pinhole.renderScene, sceneCreate, sceneFromFile.
 
 arguments
     name   (1,1) string
     fovDeg double = []
+    opts.ImageFile (1,1) string = ""
+    opts.Rows (1,1) double {mustBePositive, mustBeInteger} = 384
 end
 
-NAMES = ["slanted-edge", "zebra", "star-pattern"];
+NAMES = ["slanted-edge", "zebra", "star-pattern", "image-file"];
 
 if name == "list"
     scene = NAMES;
@@ -65,6 +79,29 @@ switch name
     case "star-pattern"
         info.description = 'Radial lines (16), equal energy';
         scene = sceneCreate('star pattern', 384, 'ee', 16);
+    case "image-file"
+        if opts.ImageFile == ""
+            error('pinhole:makeScene:imageFile', ...
+                'The "image-file" scene needs ImageFile, the path to an image.');
+        end
+        [~, base, ext] = fileparts(opts.ImageFile);
+        info.description = sprintf('Image file %s%s on an LCD display model', base, ext);
+        scene = sceneFromFile(readRGB(opts.ImageFile, opts.Rows), 'rgb', 100, ...
+            displayCreate('LCD-Apple'));
 end
 scene = sceneSet(scene, 'fov', fovDeg);
+end
+
+function img = readRGB(file, rows)
+%READRGB An image file as RGB doubles in [0, 1], resized to the given rows.
+[img, map] = imread(file);          % first frame; alpha is a separate output
+if ~isempty(map)
+    img = ind2rgb(img, map);        % indexed (GIF, some PNG/BMP)
+end
+img = im2double(img);
+if size(img, 3) == 1
+    img = repmat(img, 1, 1, 3);     % grayscale
+end
+img = img(:, :, 1:3);
+img = min(max(imresize(img, [rows NaN]), 0), 1);   % bicubic can overshoot
 end

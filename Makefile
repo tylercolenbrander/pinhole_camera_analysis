@@ -41,7 +41,7 @@ verify: lint test ## Check that it all works: lint, then the tests
 	@echo "verify: all checks passed."
 
 clean: ## Remove generated files (keeps .env and deps/)
-	rm -rf .matlab_prefs
+	rm -rf .matlab_prefs .test_tmp
 	rm -f results/sweep.mat
 
 ##@ While developing

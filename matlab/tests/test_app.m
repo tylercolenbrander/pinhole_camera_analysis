@@ -35,6 +35,7 @@ classdef test_app < matlab.unittest.TestCase
             tc.verifyEqual(a.NPixelsDrop.ItemsData, info.limits.NPixels);
             tc.verifyEqual(string(a.ShapeDrop.Items), info.shapes);
             tc.verifyEqual(string(a.SceneDrop.Items), info.scenes);
+            tc.verifyEqual(a.ImageRowsDrop.ItemsData, info.limits.ImageRows);
         end
 
         function psfPlotsExactlyTheApiResult(tc)
@@ -106,6 +107,31 @@ classdef test_app < matlab.unittest.TestCase
             tc.verifyEqual(img.XData, expected.imageX_mm);
             tc.verifyEqual(img.YData, expected.imageY_mm);
             tc.verifyEqual(a.OiWindowButton.Enable, matlab.lang.OnOffSwitchState.on);
+        end
+
+        function imageFileRenderPlotsExactlyTheApiResult(tc)
+            a = tc.App;
+            file = string(fullfile(isetRootPath, 'data', 'images', 'rgb', 'zebra.jpg'));
+            a.SceneDrop.Value = "image-file";
+            a.chooseImageFile(file);
+            a.ImageRowsDrop.Value = 256;
+            a.renderScene();
+            expected = pinhole.api.renderCase(Scene="image-file", ImageFile=file, ...
+                ImageRows=256, Diameter_um=229);
+            tc.verifyEqual(a.LastError, "");
+            tc.verifyEqual(a.ImageFileLabel.Text, char(file));
+            scene = findobj(a.SceneAxes, 'Type', 'image');
+            tc.verifyEqual(scene.CData, expected.sceneImage);
+            img = findobj(a.RenderAxes, 'Type', 'image');
+            tc.verifyEqual(img.CData, expected.image);
+        end
+
+        function imageSceneWithoutAFileExplains(tc)
+            a = tc.App;
+            a.SceneDrop.Value = "image-file";
+            a.renderScene();
+            tc.verifySubstring(a.LastError, "Choose an image file");
+            tc.verifyEmpty(findobj(a.RenderAxes, 'Type', 'image'));
         end
 
         function errorClearsThePanelAndKeepsTheMessage(tc)

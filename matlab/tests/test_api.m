@@ -155,6 +155,46 @@ tc.verifyTrue(isnan(out.edgeMTF50_cyc_per_mm));
 tc.verifyError(@() pinhole.api.renderCase(Scene="moon"), 'pinhole:api:invalidChoice');
 end
 
+function testRenderCaseImageFile(tc)
+% A user's image: shrunk to the chosen number of rows, with the same
+% geometry as the built-in scenes (degrees in, mm and m out).
+file = fullfile(isetRootPath, 'data', 'images', 'rgb', 'zebra.jpg');
+out = pinhole.api.renderCase(Scene="image-file", ImageFile=file, ImageRows=256, ...
+    FieldOfView_deg=16, Diameter_um=229, ObjectDistance_m=1);
+tc.verifyEqual(size(out.sceneImage, 1), 256);
+tc.verifyEqual(size(out.sceneImage, 3), 3);
+tc.verifyEqual(out.sceneWidth_m, 2*1*tand(8), 'RelTol', 1e-12);
+tc.verifyEqual(out.imageWidth_mm, 2*50*tand(8), 'RelTol', 0.02);
+tc.verifySubstring(out.description, "zebra.jpg");
+tc.verifyTrue(isnan(out.edgeMTF50_cyc_per_mm));
+end
+
+function testRenderCaseRejectsBadImageFiles(tc)
+folder = scratchFolder(tc);
+heic = fullfile(folder, 'photo.heic');
+writeBytes(heic, 'not really a HEIC file');
+fake = fullfile(folder, 'notes.png');
+writeBytes(fake, 'plain text, not a PNG');
+cmyk = fullfile(folder, 'print.tif');
+writeCmykTiff(cmyk);
+
+render = @(varargin) pinhole.api.renderCase("Scene", "image-file", varargin{:});
+tc.verifyError(@() render(), 'pinhole:api:invalidInput');
+tc.verifyError(@() render(ImageFile=fullfile(folder, 'missing.jpg')), 'pinhole:api:fileNotFound');
+tc.verifyError(@() render(ImageFile=heic), 'pinhole:api:unsupportedFile');
+tc.verifyError(@() render(ImageFile=cmyk), 'pinhole:api:unsupportedFile');
+tc.verifyError(@() render(ImageFile=fake), 'pinhole:api:unreadableImage');
+tc.verifyError(@() render(ImageRows=300), 'pinhole:api:invalidChoice');
+for file = [string(heic) string(fake)]
+    try
+        render(ImageFile=file);
+        tc.verifyFail("Expected an error for " + file);
+    catch err
+        tc.verifySubstring(err.message, "JPEG or PNG");
+    end
+end
+end
+
 %% bestTable
 
 function testBestTableHasPublishedHeadline(tc)
@@ -163,4 +203,26 @@ row = T(T.dObj_m == Inf & T.spectrum == "550 nm", :);
 tc.verifyEqual(height(row), 1);
 tc.verifyEqual(row.bestMTF50_um, 229.1);
 tc.verifyEqual(row.rayleigh_um, 315.1);
+end
+
+%% Helpers
+
+function writeBytes(file, text)
+%WRITEBYTES Write text to a file (for files that only pretend to be images).
+fid = fopen(file, 'w');
+closer = onCleanup(@() fclose(fid));
+fwrite(fid, text);
+end
+
+function writeCmykTiff(file)
+%WRITECMYKTIFF A small CMYK (print) TIFF, which imwrite cannot write.
+t = Tiff(file, 'w');
+closer = onCleanup(@() close(t));
+tags = struct('ImageLength', 8, 'ImageWidth', 8, ...
+    'Photometric', Tiff.Photometric.Separated, 'InkSet', Tiff.InkSet.CMYK, ...
+    'SamplesPerPixel', 4, 'BitsPerSample', 8, ...
+    'PlanarConfiguration', Tiff.PlanarConfiguration.Chunky, ...
+    'Compression', Tiff.Compression.None);
+t.setTag(tags);
+t.write(zeros(8, 8, 4, 'uint8'));
 end

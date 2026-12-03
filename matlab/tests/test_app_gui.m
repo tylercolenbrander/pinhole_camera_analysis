@@ -30,6 +30,16 @@ classdef (TestTags = {'GUI'}) test_app_gui < matlab.uitest.TestCase
             tc.verifySameHandle(again, tc.App);
         end
 
+        function imageSceneEnablesTheImageControls(tc)
+            a = tc.App;
+            tc.verifyFalse(logical(a.ChooseImageButton.Enable));
+            tc.verifyFalse(logical(a.ImageRowsDrop.Enable));
+            tc.choose(findobj(a.Tabs, 'Type', 'uitab', 'Title', 'Render'));
+            tc.choose(a.SceneDrop, "image-file");
+            tc.verifyTrue(logical(a.ChooseImageButton.Enable));
+            tc.verifyTrue(logical(a.ImageRowsDrop.Enable));
+        end
+
         function infinityCheckboxEnablesTheDistance(tc)
             a = tc.App;
             tc.verifyFalse(logical(a.ObjectDistanceField.Enable));
