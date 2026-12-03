@@ -23,7 +23,7 @@ IN_MATLAB = $(BATCH) "cd('$(CURDIR)/matlab'); startup_pinhole; $(1)"
 
 TEST_NAME ?=
 
-.PHONY: help app verify clean test test-gui lint figures reference deps matlab-check
+.PHONY: help app verify clean test test-gui lint figures screenshots reference deps matlab-check
 
 ##@ Everyday
 
@@ -57,6 +57,9 @@ lint: ## Report MATLAB code issues in matlab/ and validation/, changing nothing
 
 figures: ## Rerun the analysis scripts that write figures/ and results/ (sweep: ~9 min)
 	$(call IN_MATLAB,s_pinholeTheory; s_pinholeSweep; s_pinholeRender)
+
+screenshots: ## Save a picture of each Explorer tab in figures/explorer-*.png (opens a window)
+	$(call IN_MATLAB,s_explorerScreenshots)
 
 reference: ## Run the independent reference checks (validation/, base MATLAB only)
 	$(BATCH) "cd('$(CURDIR)/validation'); restoredefaultpath; run_independent_checks"

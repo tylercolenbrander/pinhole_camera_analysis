@@ -72,9 +72,8 @@ classdef test_app < matlab.unittest.TestCase
             tc.verifyEqual(blur.XData, expected.diameters_um);
             tc.verifyEqual(blur.YData, expected.geometricBlur_um);
             tc.verifyEqual(airy.YData, expected.airyDiameter_um);
-            % Reference lines are hidden from the legend, so findall, not findobj
-            crossover = findall(a.TheoryAxes, 'Type', 'constantline', ...
-                'Label', '9.3.3 crossover');
+            crossover = findobj(a.TheoryAxes, 'Type', 'constantline', ...
+                '-regexp', 'DisplayName', '^9\.3\.3 crossover');
             tc.verifyEqual(crossover.Value, expected.crossover_um);
         end
 

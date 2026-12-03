@@ -255,12 +255,14 @@ classdef Explorer < handle
             hold(ax, 'on');
             loglog(ax, r.diameters_um, r.airyDiameter_um, '--', 'LineWidth', 1.5, ...
                 'DisplayName', 'Airy diameter');
-            xline(ax, r.crossover_um, ':', '9.3.3 crossover', 'HandleVisibility', 'off');
-            xline(ax, r.rayleigh_um, '-.', 'Rayleigh', 'HandleVisibility', 'off');
-            xline(ax, r.oneFresnelZone_um, ':', 'One Fresnel zone', 'HandleVisibility', 'off');
+            % Reference lines are named in the legend: xline labels do not
+            % render on log axes.
+            app.referenceLines(ax, r);
+            xline(ax, r.oneFresnelZone_um, '--', 'LineWidth', 1, 'DisplayName', ...
+                sprintf('One Fresnel zone %.4g \\mum', r.oneFresnelZone_um));
             if ~isempty(app.LastPsf)
-                xline(ax, app.DiameterField.Value, '-', 'This pinhole', ...
-                    'HandleVisibility', 'off');
+                xline(ax, app.DiameterField.Value, '-', 'LineWidth', 1.5, ...
+                    'DisplayName', sprintf('This pinhole %.4g \\mum', app.DiameterField.Value));
             end
             hold(ax, 'off');
             xlabel(ax, 'Pinhole diameter (\mum)'); ylabel(ax, 'Blur diameter (\mum)');
@@ -271,25 +273,38 @@ classdef Explorer < handle
         function drawSweep(app, r)
             %DRAWSWEEP MTF50 and EE50 versus diameter, with the best values.
             ax = app.SweepMtfAxes;
-            semilogx(ax, r.diameters_um, r.mtf50_cyc_per_mm, 'o-', 'LineWidth', 1.5);
+            semilogx(ax, r.diameters_um, r.mtf50_cyc_per_mm, 'o-', 'LineWidth', 1.5, ...
+                'DisplayName', 'MTF50');
             app.markDiameters(ax, r, r.best.mtf50_um, 'Best MTF50');
             xlabel(ax, 'Pinhole diameter (\mum)'); ylabel(ax, 'MTF50 (cyc/mm)');
             title(ax, 'Sharpness: MTF50 (higher is sharper)'); grid(ax, 'on');
 
             ax = app.SweepEeAxes;
-            semilogx(ax, r.diameters_um, r.ee50_um, 's-', 'LineWidth', 1.5);
+            semilogx(ax, r.diameters_um, r.ee50_um, 's-', 'LineWidth', 1.5, ...
+                'DisplayName', 'EE50 diameter');
             app.markDiameters(ax, r, r.best.ee50_um, 'Best EE50');
             xlabel(ax, 'Pinhole diameter (\mum)'); ylabel(ax, 'EE50 diameter (\mum)');
             title(ax, 'Blur: 50% encircled energy (lower is sharper)'); grid(ax, 'on');
         end
 
-        function markDiameters(~, ax, r, best, bestLabel)
+        function markDiameters(app, ax, r, best, bestLabel)
             %MARKDIAMETERS Vertical lines at the best and closed-form diameters.
+            hold(ax, 'on');
             if isfinite(best)
-                xline(ax, best, '-', sprintf('%s %.4g \\mum', bestLabel, best));
+                xline(ax, best, '-', 'LineWidth', 1.5, ...
+                    'DisplayName', sprintf('%s %.4g \\mum', bestLabel, best));
             end
-            xline(ax, r.crossover_um, ':', '9.3.3 crossover');
-            xline(ax, r.rayleigh_um, '-.', 'Rayleigh');
+            app.referenceLines(ax, r);
+            hold(ax, 'off');
+            legend(ax, 'Location', 'best');
+        end
+
+        function referenceLines(~, ax, r)
+            %REFERENCELINES The 9.3.3 crossover and Rayleigh's rule, named for the legend.
+            xline(ax, r.crossover_um, ':', 'LineWidth', 1.5, ...
+                'DisplayName', sprintf('9.3.3 crossover %.4g \\mum', r.crossover_um));
+            xline(ax, r.rayleigh_um, '-.', 'LineWidth', 1.5, ...
+                'DisplayName', sprintf('Rayleigh 1.9\\surd(\\lambdaL) %.4g \\mum', r.rayleigh_um));
         end
 
         function drawRender(app, r)
@@ -304,11 +319,16 @@ classdef Explorer < handle
 
             image(app.SceneAxes, r.sceneImage);
             axis(app.SceneAxes, 'image', 'off');
-            title(app.SceneAxes, 'Scene (no pinhole blur)');
+            title(app.SceneAxes, 'Scene, no blur');
 
+            if isfinite(r.sceneWidth_m)
+                sceneWidth = sprintf("Scene width at the object: %.4g m", r.sceneWidth_m);
+            else
+                sceneWidth = "Object at infinity";
+            end
             lines = [r.description
                 sprintf("Image width on the film: %.4g mm", r.imageWidth_mm)
-                sprintf("Scene width at the object: %.4g m", r.sceneWidth_m)];
+                sceneWidth];
             if isfinite(r.edgeMTF50_cyc_per_mm)
                 lines(end+1) = sprintf("MTF50: slanted edge %.4g, white-light PSF %.4g cyc/mm", ...
                     r.edgeMTF50_cyc_per_mm, r.psfMTF50_cyc_per_mm);
@@ -462,6 +482,7 @@ classdef Explorer < handle
             app.RenderAxes = uiaxes(g);
             app.RenderAxes.Layout.Row = [2 3];
             app.SceneAxes = uiaxes(g);
+            app.SceneAxes.Toolbar.Visible = "off";      % it covered the title
             app.RenderText = uitextarea(g, Editable="off");
 
             t = uitab(app.Tabs, Title="Best diameters");
