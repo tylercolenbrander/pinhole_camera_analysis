@@ -460,6 +460,22 @@ editing the `%% Parameters` block of `s_pinholeSweep.m`:
 - `L` is repeated in three scripts.
 - `make verify` checks the published 229 µm row, so changing `L` fails that test.
 
+**Verified:**
+- `make verify`: lint clean, 33 tests pass.
+- `make test-gui`: 4 tests pass.
+- A planted bug (the chosen rows ignored) failed `test_api`; reverted.
+- Screenshots refreshed; I looked at the Render and Best diameters tabs (Windows, dark
+  theme).
+
+Committed as `bd03847` and `97af3c9`. At the user's request, pushed with `make push`
+(`15cf7a0..97af3c9`); no pull request opened.
+
+**Not verified:**
+- Picking a file through the real dialog.
+- A real HEIC from a phone (the test uses a fake file with that extension).
+- A large photo.
+- A screenshot with a user image rendered.
+
 ## Results
 
 L = 50 mm. Diameters in µm. Theory columns for the broadband rows use 555 nm. The full table is in
