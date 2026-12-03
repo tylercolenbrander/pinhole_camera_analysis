@@ -9,9 +9,14 @@
 % diameter is the white-light MTF50 optimum from the sweep; otherwise
 % the Section 9.3.3 crossover is used.
 %
+% The parameters and the pinhole shape come from pinholeParameters.m (make
+% figures SHAPE=...); for a shape other than the circle the output names get
+% the shape added, and the edge MTF50 is compared with the PSF MTF50 along x
+% (a near-vertical edge measures horizontal frequencies).
+%
 % Outputs
-%   figures/pinhole-render-psf-and-image.png
-%   figures/pinhole-render-slanted-edge.png
+%   figures/pinhole-render-psf-and-image<tag>.png
+%   figures/pinhole-render-slanted-edge<tag>.png
 %   Console table: MTF50 from the PSF vs from the slanted edge
 %
 % See also pinhole.renderScene, s_pinholeSweep, ISO12233.
@@ -21,13 +26,21 @@ startup_pinhole;
 ieInit;
 repoDir = fileparts(fileparts(mfilename('fullpath')));   % repository root (this script is in matlab/)
 
-%% Parameters
-L    = 0.050;     % pinhole-to-image (m)
-dObj = 1;         % object distance (m)
-fov  = 16;        % scene field of view at the pinhole (deg); ~28 cm at 1 m.
-                  % Wide enough for >= 32 pupil samples across the smallest pinhole.
+%% Parameters (see pinholeParameters.m)
+p    = pinholeParameters();
+L    = p.L;            % pinhole-to-image (m)
+dObj = p.renderDObj;   % object distance (m)
+fov  = p.renderFov;    % scene field of view at the pinhole (deg); ~28 cm at 1 m.
+                       % Wide enough for >= 32 pupil samples across the smallest pinhole.
+shapeArgs = {'Shape', p.shape, 'ShapeFile', p.shapeFile};
+isCircle  = p.tag == "";
+shapeNote = "";
+if ~isCircle
+    shapeNote = ";  " + replace(p.aperture.description, "_", "\_");   % TeX title
+end
+fprintf('Shape: %s\n', p.aperture.description);
 
-resFile = fullfile(repoDir, 'results', 'sweep.mat');
+resFile = fullfile(repoDir, 'results', "sweep" + p.tag + ".mat");
 if isfile(resFile)
     S = load(resFile, 'res');
     iO = find(S.res.dObj == dObj, 1);
@@ -56,8 +69,8 @@ sceneNat = pinhole.makeScene("zebra", fov);
 oiNat  = cell(1, numel(Dlist));
 oiEdge = cell(1, numel(Dlist));
 for ii = 1:numel(Dlist)
-    oiNat{ii}  = pinhole.renderScene(sceneNat,  Dlist(ii), L, dObj);
-    oiEdge{ii} = pinhole.renderScene(sceneEdge, Dlist(ii), L, dObj);
+    oiNat{ii}  = pinhole.renderScene(sceneNat,  Dlist(ii), L, dObj, shapeArgs{:});
+    oiEdge{ii} = pinhole.renderScene(sceneEdge, Dlist(ii), L, dObj, shapeArgs{:});
 end
 
 %% MTF50: PSF vs slanted edge
@@ -66,9 +79,14 @@ end
 mtfPSF  = zeros(size(Dlist));
 mtfEdge = zeros(size(Dlist));
 for ii = 1:numel(Dlist)
-    [wvf, info] = pinhole.createWvf(Dlist(ii), L, dObj, 400:25:700);
-    m = pinhole.psfMetrics(pinhole.broadbandPSF(wvf, 'EE'), info.dx, Dlist(ii));
-    mtfPSF(ii) = m.mtf50;
+    [wvf, info] = pinhole.createWvf(Dlist(ii), L, dObj, 400:25:700, Aperture=p.aperture);
+    m = pinhole.psfMetrics(pinhole.broadbandPSF(wvf, 'EE'), info.dx, Dlist(ii), ...
+        OpenArea=info.openArea);
+    if isCircle
+        mtfPSF(ii) = m.mtf50;
+    else
+        mtfPSF(ii) = m.mtf50x;     % the edge is near-vertical: horizontal frequencies
+    end
     % ISO 12233 with the grid-interpolation and edge-angle corrections
     % (checked: slopes 1.33, 4 and 8 then agree to 0.1%).
     mtfEdge(ii) = pinhole.edgeMTF50(oiEdge{ii}, edgeSlope);
@@ -83,7 +101,7 @@ tl  = tiledlayout(fig, 2, numel(Dlist), 'TileSpacing', 'compact', 'Padding', 'co
 psfHalfWidthUM = 600;
 for ii = 1:numel(Dlist)
     % Finer PSF grid for display only (metrics use the defaults).
-    [wvf, ~] = pinhole.createWvf(Dlist(ii), L, dObj, 550, NPixels=4096);
+    [wvf, ~] = pinhole.createWvf(Dlist(ii), L, dObj, 550, NPixels=4096, Aperture=p.aperture);
     psf = wvfGet(wvf, 'psf');
     x   = wvfGet(wvf, 'psf support', 'um');
     ax  = nexttile(tl, ii);
@@ -97,9 +115,9 @@ for ii = 1:numel(Dlist)
     imshow(oiGet(oiNat{ii}, 'rgb'), 'Parent', ax);
     title(ax, sprintf('MTF50 = %.1f cyc/mm', mtfPSF(ii)), 'FontWeight', 'normal');
 end
-title(tl, sprintf('Pinhole PSF at 550 nm (top) and rendered image (bottom);  L = %.0f mm, object at %g m', ...
-    L*1e3, dObj), 'FontSize', 12);
-pinhole.saveFigure(fig, 'pinhole-render-psf-and-image');
+title(tl, sprintf('Pinhole PSF at 550 nm (top) and rendered image (bottom);  L = %.0f mm, object at %g m%s', ...
+    L*1e3, dObj, shapeNote), 'FontSize', 12);
+pinhole.saveFigure(fig, "pinhole-render-psf-and-image" + p.tag);
 
 %% Figure: slanted edge renderings
 fig = figure('Color', 'w', 'Position', [100 100 1050 380]);
@@ -110,4 +128,4 @@ for ii = 1:numel(Dlist)
     title(ax, sprintf('%s: D = %.0f \\mum  (edge MTF50 %.1f cyc/mm)', ...
         labels{ii}, Dlist(ii)*1e6, mtfEdge(ii)), 'FontWeight', 'normal');
 end
-pinhole.saveFigure(fig, 'pinhole-render-slanted-edge');
+pinhole.saveFigure(fig, "pinhole-render-slanted-edge" + p.tag);

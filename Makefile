@@ -22,8 +22,12 @@ BATCH := MATLAB_PREFDIR="$(CURDIR)/.matlab_prefs" "$(MATLAB)" -batch
 IN_MATLAB = $(BATCH) "cd('$(CURDIR)/matlab'); startup_pinhole; $(1)"
 
 TEST_NAME ?=
+# Pinhole shape for make figures: a built-in name (SHAPE=slit-vertical) or a
+# black-and-white image (SHAPE_FILE=shapes/my-shape.png). Default: the circle.
+SHAPE ?=
+SHAPE_FILE ?=
 
-.PHONY: help app verify clean test test-gui lint figures screenshots reference push deps matlab-check
+.PHONY: help app verify clean test test-gui lint figures shape-check shape-template screenshots reference push deps matlab-check
 
 ##@ Everyday
 
@@ -42,7 +46,7 @@ verify: lint test ## Check that it all works: lint, then the tests
 
 clean: ## Remove generated files (keeps .env and deps/)
 	rm -rf .matlab_prefs .test_tmp
-	rm -f results/sweep.mat
+	rm -f results/sweep*.mat
 
 ##@ While developing
 
@@ -55,8 +59,16 @@ test-gui: ## Run the tests that click real controls (needs a visible desktop)
 lint: ## Report MATLAB code issues in matlab/ and validation/, changing nothing
 	$(call IN_MATLAB,runPinholeLint({'matlab','validation'}))
 
-figures: ## Rerun the analysis scripts that write figures/ and results/ (sweep: ~9 min)
-	$(call IN_MATLAB,s_pinholeTheory; s_pinholeSweep; s_pinholeRender)
+figures: ## Rerun the analysis scripts (SHAPE=name or SHAPE_FILE=file for another shape; ~10 min)
+	PINHOLE_SHAPE="$(SHAPE)" PINHOLE_SHAPE_FILE="$(SHAPE_FILE)" \
+	  $(call IN_MATLAB,s_pinholeTheory; s_pinholeSweep; s_pinholeRender)
+
+shape-check: ## Check a shape image against the rules (SHAPE_FILE=shapes/my-shape.png)
+	@if [ -z "$(SHAPE_FILE)" ]; then echo "Give the file: make shape-check SHAPE_FILE=shapes/my-shape.png"; exit 1; fi
+	$(call IN_MATLAB,pinholeShapeCheck('$(SHAPE_FILE)');)
+
+shape-template: ## Write shapes/template.png, a blank shape to draw on, and an example
+	$(call IN_MATLAB,pinholeShapeTemplate('$(CURDIR)/shapes');)
 
 screenshots: ## Save a picture of each Explorer tab in figures/explorer-*.png (opens a window)
 	$(call IN_MATLAB,s_explorerScreenshots)

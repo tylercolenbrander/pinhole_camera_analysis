@@ -18,11 +18,14 @@
 %% Initialize
 startup_pinhole;
 
-%% Parameters
-L      = 0.050;                               % pinhole-to-image (m)
-waveNM = 550;                                 % nm
-D      = logspace(log10(30e-6), log10(3e-3), 200);   % m
-dObj   = [0.1 0.25 0.5 1 Inf];                % m
+%% Parameters (see pinholeParameters.m)
+% The closed forms are for a circular pinhole, so this script ignores the
+% shape and writes the same figure for every shape.
+p      = pinholeParameters();
+L      = p.L;            % pinhole-to-image (m)
+waveNM = p.theoryWave;   % nm
+D      = p.theoryD;      % m
+dObj   = p.dObj;         % m
 
 %% Crossover diameters
 % Geometric blur D*(1 + L/dObj) equals the Airy diameter 2.44*lambda*L/D at
