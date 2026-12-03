@@ -23,7 +23,7 @@ IN_MATLAB = $(BATCH) "cd('$(CURDIR)/matlab'); startup_pinhole; $(1)"
 
 TEST_NAME ?=
 
-.PHONY: help app verify clean test test-gui lint figures screenshots reference deps matlab-check
+.PHONY: help app verify clean test test-gui lint figures screenshots reference push deps matlab-check
 
 ##@ Everyday
 
@@ -63,6 +63,14 @@ screenshots: ## Save a picture of each Explorer tab in figures/explorer-*.png (o
 
 reference: ## Run the independent reference checks (validation/, base MATLAB only)
 	$(BATCH) "cd('$(CURDIR)/validation'); restoredefaultpath; run_independent_checks"
+
+push: ## Push the current feature branch to origin (refuses main; sets no upstream)
+	@branch=$$(git branch --show-current); \
+	if [ -z "$$branch" ] || [ "$$branch" = "main" ]; then \
+	  echo "Refusing to push '$${branch:-a detached HEAD}': main changes only through a pull request."; exit 1; \
+	fi; \
+	echo "Pushing $$branch to origin ..."; \
+	git push origin "$$branch"
 
 ##@ Only when setting up or changing dependencies
 

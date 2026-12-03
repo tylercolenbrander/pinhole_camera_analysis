@@ -75,6 +75,7 @@ sweep takes a few minutes; MATLAB is busy until it finishes.
 | `make figures` | Rerun the analysis scripts that write `figures/` and `results/` (about 9 minutes the first time) |
 | `make screenshots` | Save a picture of each Explorer tab in `figures/explorer-*.png` |
 | `make reference` | Run the independent reference checks (see below) |
+| `make push` | Push the current branch to GitHub (refuses `main`) |
 | `make deps` | Fetch ISETCam at the pinned commit, or check the existing copy |
 | `make matlab-check` | Check the MATLAB release, toolbox and ISETCam commit |
 | `make clean` | Remove generated files (keeps `.env` and `deps/`) |

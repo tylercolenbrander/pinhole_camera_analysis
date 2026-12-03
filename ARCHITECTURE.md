@@ -193,6 +193,9 @@ While developing:
   `figures/explorer-*.png` (opens a window for about a minute).
 - `reference`: run the independent reference checks in `validation/`, with
   only base MATLAB on the path.
+- `push`: push the current branch to `origin`. Refuses `main` (which changes
+  only through a pull request) and sets no upstream, so no git configuration
+  is written.
 
 Only when setting up or changing dependencies:
 
