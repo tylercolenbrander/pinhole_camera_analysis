@@ -4,7 +4,7 @@ function r = pinholeReference(D, L, dObj, waveNM, opts)
 %   r = pinholeReference(D, L, dObj, waveNM)
 %   r = pinholeReference(D, L, dObj, waveNM, PSF=false)   % MTF only (fast)
 %
-%   A reference for validating the web app (docs/validation-procedure.md).
+%   A reference for validating the Pinhole Explorer (docs/validation-procedure.md).
 %   It uses only base MATLAB and methods that differ from the app's:
 %
 %   PSF: direct numerical Fresnel integral of a circular pinhole of radius

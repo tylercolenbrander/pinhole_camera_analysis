@@ -1,26 +1,29 @@
 function info = init()
-%INIT Prepare a MATLAB session to serve the web app.
+%INIT Prepare a MATLAB session for the app and report its choices and limits.
 %
 %   info = pinhole.api.init()
 %
-%   Called once by the Python backend (src/app/engine.py) after it starts
-%   MATLAB and adds the matlab/ folder to the path.  Adds ISETCam (from
-%   ISETCAM_DIR), starts an ISETCam session without windows or waitbars.
+%   Called once when the Pinhole Explorer opens.  Starts an ISETCam
+%   session without waitbars (ISETCam windows can still be opened from the
+%   app), and returns everything the app's controls need, so the app holds
+%   no ranges or lists of its own.  Assumes startup_pinhole has run.
 %
 %   Output struct info
-%     matlabRelease - e.g. 'R2026b'
+%     matlabRelease - e.g. "R2026b"
 %     isetcamDir    - Folder ISETCam was loaded from
 %     shapes        - Supported pinhole shapes (pinhole.aperture("list"))
 %     scenes        - Supported scenes (pinhole.makeScene("list"))
+%     limits        - Range [min max] or choices for every pinhole.api input
+%                     (see the private function limits)
 %
 %   See also startup_pinhole, ieInitSession.
 
-startup_pinhole;
 ieInitSession;
 ieSessionSet('waitbar', false);
 
-info.matlabRelease = ['R' version('-release')];
-info.isetcamDir    = isetRootPath;
-info.shapes        = cellstr(pinhole.aperture("list"));
-info.scenes        = cellstr(pinhole.makeScene("list"));
+info.matlabRelease = "R" + string(version('-release'));
+info.isetcamDir    = string(isetRootPath);
+info.shapes        = pinhole.aperture("list");
+info.scenes        = pinhole.makeScene("list");
+info.limits        = limits();
 end

@@ -1,0 +1,44 @@
+function lim = limits()
+%LIMITS The allowed range or choices for every pinhole.api input.
+%
+%   lim = limits()
+%
+%   The one place these numbers live.  The pinhole.api validators read
+%   them, and pinhole.api.init returns them so the app's controls use the
+%   same ranges.  Ranges are [min max] in the unit named by the field.
+%
+%   Output struct lim
+%     Diameter_um        - Pinhole diameter for a PSF, sweep or render
+%     TheoryDiameter_um  - Diameter range for the closed-form curves
+%     ImageDistance_mm   - Pinhole-to-image distance L
+%     ObjectDistance_m   - Object distance (Inf, at infinity, also allowed)
+%     Wavelength_nm      - Wavelength for monochromatic light
+%     PupilSamples       - Minimum samples across the pinhole
+%     NDiameters         - Diameters in a sweep
+%     NPoints            - Diameters in the theory curves
+%     FieldOfView_deg    - Angle the rendered scene subtends at the pinhole
+%     NPixels            - Allowed grid sizes (choices)
+%     Sources            - Allowed light sources (choices)
+%     BroadbandMaxPixels - Largest grid for broadband light (13 wavelengths
+%                          are held in memory)
+%     BroadbandMaxDiameters - Most diameters in a broadband sweep (each
+%                          costs 13 wavelengths)
+%     SweepMinRatio      - Smallest DiameterMax_um / DiameterMin_um
+%
+%   See also pinhole.api.init.
+
+lim.Diameter_um           = [5 5000];
+lim.TheoryDiameter_um     = [1 10000];
+lim.ImageDistance_mm      = [1 1000];
+lim.ObjectDistance_m      = [0.02 1e6];
+lim.Wavelength_nm         = [380 780];
+lim.PupilSamples          = [32 512];
+lim.NDiameters            = [5 41];
+lim.NPoints               = [10 1000];
+lim.FieldOfView_deg       = [1 40];
+lim.NPixels               = [256 512 1024 2048];
+lim.Sources               = ["mono" "EE" "tungsten" "D65"];
+lim.BroadbandMaxPixels    = 1024;
+lim.BroadbandMaxDiameters = 21;
+lim.SweepMinRatio         = 1.2;
+end

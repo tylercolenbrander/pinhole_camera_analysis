@@ -1,15 +1,16 @@
-%% run_independent_checks  Reference values for validating the web app
+%% run_independent_checks  Reference values for validating the Pinhole Explorer
 %
 % Computes the values in the results sheet of docs/validation-procedure.md
 % with pinholeReference.m, which uses only base MATLAB (no ISETCam, none of
-% matlab/+pinhole, no FFTs).  Run it in any MATLAB, from this folder:
+% matlab/+pinhole, no FFTs).  Run it with `make reference`, or in any
+% MATLAB from this folder:
 %
 %   cd validation
 %   restoredefaultpath      % make sure no ISETCam or +pinhole is on the path
 %   run_independent_checks
 %
-% Takes about 1-3 minutes.  Then compare each printed value with the web
-% app, as described in the procedure.
+% Takes about 1-3 minutes.  Then compare each printed value with the
+% Pinhole Explorer, as described in the procedure.
 
 assert(isempty(which('wvfCreate')), ...
     'ISETCam is on the path. Run restoredefaultpath first, so the check is independent.');

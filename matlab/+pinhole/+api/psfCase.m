@@ -1,55 +1,82 @@
-function out = psfCase(p)
+function out = psfCase(opts)
 %PSFCASE One pinhole configuration: PSF, MTF, sharpness metrics and theory.
 %
-%   out = pinhole.api.psfCase(p)
+%   out = pinhole.api.psfCase(Name=Value)
 %
-%   Input struct p (SI units; validated again by pinhole.createWvf)
-%     D, L, dObj   - Pinhole diameter, pinhole-to-image distance, object
-%                    distance (m); dObj may be Inf
-%     source       - "mono", "EE", "tungsten" or "D65" (pinhole.api.light)
-%     waveNM       - Wavelength (nm) for "mono"
-%     shape        - Pinhole shape (pinhole.aperture("list"))
-%     nPixels      - Grid samples per side
-%     pupilSamples - Minimum samples across the pinhole
+%   Part of the backend boundary the app calls: inputs and outputs are in
+%   display units, named with their unit.  Converts to SI, calls the
+%   +pinhole package, and returns plot-ready values.
+%
+%   Name-Value inputs (ranges in limits(), returned by pinhole.api.init)
+%     Diameter_um      - Pinhole diameter (um). Default 229.
+%     ImageDistance_mm - Pinhole-to-image distance L (mm). Default 50.
+%     ObjectDistance_m - Object distance (m); Inf (default) means at infinity.
+%     Source           - "mono" (default), "EE", "tungsten" or "D65"
+%     Wavelength_nm    - Wavelength (nm) for "mono". Default 550.
+%     Shape            - Pinhole shape, one of pinhole.aperture("list")
+%     NPixels          - Grid samples per side: 256, 512, 1024 (default), 2048
+%     PupilSamples     - Minimum samples across the pinhole. Default 128.
 %
 %   Output struct out
-%     metrics  - pinhole.psfMetrics: mtf50 (cyc/mm), ee50 (m), peakNorm
-%                (1/m^2), peakGain, axialGain (dimensionless)
-%     theory   - pinhole.theory at the theory wavelength (lengths in m)
-%     theoryWaveNM, waves
-%     psf      - Display image of the PSF: image (normalized to peak 1),
-%                x (m, same axis for rows and columns).  Box-averaged to
-%                at most about 201 samples per side, cropped to +/-1.5x the
-%                larger of the geometric blur and the Airy diameter.
-%     mtf      - Radially averaged MTF: freq (cyc/mm), values, up to
-%                1.2x the diffraction cutoff D/(lambda_min*L)
-%     sampling - dx (m), pupilSamples, nPixels, defocusDiopters
+%     metrics  - mtf50_cyc_per_mm, ee50_um, peakGain, axialGain
+%                (dimensionless), peakNorm_per_mm2
+%     theory   - Closed-form values at the theory wavelength:
+%                wavelength_nm, geometricBlur_um, airyDiameter_um,
+%                crossover_um, rayleigh_um, oneFresnelZone_um, peakNormD_um,
+%                effectiveDistance_mm, fresnelNumber
+%     psf      - image (normalized to peak 1) and x_um (same axis for rows
+%                and columns).  Box-averaged to at most about 201 samples
+%                per side, cropped to +/-1.5x the larger of the geometric
+%                blur and the Airy diameter.
+%     mtf      - Radially averaged MTF: freq_cyc_per_mm, values, up to 1.2x
+%                the diffraction cutoff D/(lambda_min*L)
+%     sampling - dx_um, pupilSamples, nPixels, defocus_diopters
+%     wavelengths_nm - The wavelengths computed
+%
+%   Errors: pinhole:api:outOfRange, :invalidChoice, :invalidInput.
 %
 %   See also pinhole.createWvf, pinhole.psfMetrics, pinhole.theory.
 
 arguments
-    p (1,1) struct
+    opts.Diameter_um      (1,1) double {mustBeWithin(opts.Diameter_um, "Diameter_um")} = 229
+    opts.ImageDistance_mm (1,1) double {mustBeWithin(opts.ImageDistance_mm, "ImageDistance_mm")} = 50
+    opts.ObjectDistance_m (1,1) double {mustBeWithin(opts.ObjectDistance_m, "ObjectDistance_m")} = Inf
+    opts.Source           (1,1) string {mustBeChoice(opts.Source, ["mono" "EE" "tungsten" "D65"], "Source")} = "mono"
+    opts.Wavelength_nm    (1,1) double {mustBeWithin(opts.Wavelength_nm, "Wavelength_nm")} = 550
+    opts.Shape            (1,1) string = "circle"
+    opts.NPixels          (1,1) double {mustBeChoice(opts.NPixels, [256 512 1024 2048], "NPixels")} = 1024
+    opts.PupilSamples     (1,1) double {mustBeWithin(opts.PupilSamples, "PupilSamples")} = 128
 end
+mustBeChoice(opts.Shape, pinhole.aperture("list"), "Shape");
+checkBroadband(opts.Source, opts.NPixels);
 
-[waves, thWave] = pinhole.api.light(p.source, p.waveNM);
-[wvf, info] = pinhole.createWvf(p.D, p.L, p.dObj, waves, ...
-    NPixels=p.nPixels, PupilSamples=p.pupilSamples, Shape=p.shape);
+% Display units -> SI
+D    = opts.Diameter_um * 1e-6;
+L    = opts.ImageDistance_mm * 1e-3;
+dObj = opts.ObjectDistance_m;
 
-if string(p.source) == "mono"
-    psf = wvfGet(wvf, 'psf', p.waveNM);
+[waves, thWave] = pinhole.api.light(opts.Source, opts.Wavelength_nm);
+[wvf, info] = pinhole.createWvf(D, L, dObj, waves, ...
+    NPixels=opts.NPixels, PupilSamples=opts.PupilSamples, Shape=opts.Shape);
+
+if opts.Source == "mono"
+    psf = wvfGet(wvf, 'psf', opts.Wavelength_nm);
 else
-    psf = pinhole.broadbandPSF(wvf, char(p.source));
+    psf = pinhole.broadbandPSF(wvf, char(opts.Source));
 end
 psf = max(psf, 0);
+m = pinhole.psfMetrics(psf, info.dx, D);
 
-m = pinhole.psfMetrics(psf, info.dx, p.D);
-out.metrics = rmfield(m, {'freq', 'mtf'});
-out.theory  = pinhole.theory(p.D, p.L, p.dObj, thWave);
-out.theoryWaveNM = thWave;
-out.waves   = waves;
+% --- Metrics and theory, in display units ---------------------------------
+out.metrics.mtf50_cyc_per_mm = m.mtf50;
+out.metrics.ee50_um          = m.ee50 * 1e6;
+out.metrics.peakGain         = m.peakGain;
+out.metrics.axialGain        = m.axialGain;
+out.metrics.peakNorm_per_mm2 = m.peakNorm * 1e-6;
+out.theory = theoryDisplay(pinhole.theory(D, L, dObj, thWave), thWave);
 
 % --- PSF display image ----------------------------------------------------
-tMax = pinhole.theory(p.D, p.L, p.dObj, max(waves));
+tMax = pinhole.theory(D, L, dObj, max(waves));
 n    = size(psf, 1);
 c    = floor(n/2) + 1;
 half = 1.5 * max(tMax.geomBlur, tMax.airyDiam);
@@ -61,16 +88,17 @@ end
 k = (-floor(h/f):floor(h/f)) * f;
 img = psf(c + k, c + k);
 out.psf.image = img / max(img(:));
-out.psf.x     = k * info.dx;
+out.psf.x_um  = k * info.dx * 1e6;
 
-% --- MTF -------------------------------------------------------------------
-cutoff = p.D / (min(waves)*1e-9 * p.L) * 1e-3;     % cyc/mm
+% --- MTF ------------------------------------------------------------------
+cutoff = D / (min(waves)*1e-9 * L) * 1e-3;         % cyc/mm
 keep   = m.freq <= 1.2 * cutoff;
-out.mtf.freq   = m.freq(keep)';
-out.mtf.values = m.mtf(keep)';
+out.mtf.freq_cyc_per_mm = reshape(m.freq(keep), 1, []);
+out.mtf.values          = reshape(m.mtf(keep), 1, []);
 
-out.sampling.dx              = info.dx;
-out.sampling.pupilSamples    = info.pupilSamples;
-out.sampling.nPixels         = p.nPixels;
-out.sampling.defocusDiopters = info.defocusDiopters;
+out.sampling.dx_um            = info.dx * 1e6;
+out.sampling.pupilSamples     = info.pupilSamples;
+out.sampling.nPixels          = opts.NPixels;
+out.sampling.defocus_diopters = info.defocusDiopters;
+out.wavelengths_nm = waves;
 end

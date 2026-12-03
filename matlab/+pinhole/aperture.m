@@ -8,8 +8,8 @@ function mask = aperture(shape, wvf)
 %   shape (v2: slits, bars, W/U-shaped and crescent pupils, several
 %   pinholes), add a case here that builds a matrix in [0,1] on the pupil
 %   sample grid of wvf (wvfGet(wvf,'spatial samples') per side, spanning
-%   wvfGet(wvf,'pupil plane size','mm')), add its name to SHAPES, and add it
-%   to the Shape literal in src/app/models.py.  wvfAperture can build
+%   wvfGet(wvf,'pupil plane size','mm')), and add its name to SHAPES; the app's
+%   shape list follows automatically.  wvfAperture can build
 %   polygons and rectangles on that grid.
 %
 %   Inputs

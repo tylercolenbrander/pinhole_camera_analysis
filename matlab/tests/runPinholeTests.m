@@ -44,5 +44,7 @@ end
 
 results = run(suite);
 disp(table(results));
+fprintf('tests: %d passed, %d failed, %d incomplete.\n', ...
+    nnz([results.Passed]), nnz([results.Failed]), nnz([results.Incomplete]));
 assertSuccess(results);
 end

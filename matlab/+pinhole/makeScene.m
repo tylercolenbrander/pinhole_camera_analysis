@@ -7,7 +7,7 @@ function [scene, info] = makeScene(name, fovDeg)
 %   This is the single place where the rendering scenes are defined.  To
 %   add a scene (v2: zone plate, HDR point sources, other natural images,
 %   user-supplied images, a 3-D scene), add a case here, add its name to
-%   NAMES, and add it to the SceneName literal in src/app/models.py.
+%   NAMES; the app's scene list follows automatically.
 %
 %   Inputs
 %     name   - Scene name; one of pinhole.makeScene("list")
