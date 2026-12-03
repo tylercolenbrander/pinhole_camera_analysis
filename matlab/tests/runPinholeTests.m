@@ -1,29 +1,48 @@
-function out = runPinholeTests()
-%RUNPINHOLETESTS Run test_pinhole and return a plain summary.
+function results = runPinholeTests(nameFilter, options)
+%RUNPINHOLETESTS Run the tests in matlab/tests and fail when any test fails.
 %
-%   out = runPinholeTests()
+%   results = runPinholeTests()
+%   results = runPinholeTests(nameFilter)
+%   results = runPinholeTests(nameFilter, GUI=true)
 %
-%   For callers that cannot handle TestResult objects (the Python tests run
-%   it through the MATLAB Engine).  Assumes startup_pinhole has run.
+%   `make test` and `make test-gui` call this through `matlab -batch`.  It
+%   throws an error when a test fails, so MATLAB exits non-zero and make
+%   stops.  Assumes startup_pinhole has run.
 %
-%   Output struct out
-%     total  - Number of tests run
-%     failed - Names of tests that failed or did not complete (cellstr)
-%     report - Text summary of each failure (char)
+%   Inputs
+%     nameFilter - Optional test name pattern, e.g. "test_pinhole/*Airy*".
+%                  Empty (the default) runs every test.
+%     GUI        - false (default): every test except those tagged "GUI".
+%                  true: only the tests tagged "GUI", which click real
+%                  controls and need a visible desktop.
 %
-%   See also test_pinhole, runtests.
+%   Output
+%     results    - matlab.unittest.TestResult array
+%
+%   See also test_pinhole, test_app, test_app_gui.
 
-r = runtests('test_pinhole');
-bad = r(~[r.Passed]);
-out.total  = numel(r);
-out.failed = {bad.Name};
-out.report = '';
-for ii = 1:numel(bad)
-    d = bad(ii).Details;
-    msg = '';
-    if isfield(d, 'DiagnosticRecord') && ~isempty(d.DiagnosticRecord)
-        msg = d.DiagnosticRecord(1).Report;
-    end
-    out.report = sprintf('%s%s\n%s\n', out.report, bad(ii).Name, msg);
+arguments
+    nameFilter (1,1) string = ""
+    options.GUI (1,1) logical = false
 end
+
+import matlab.unittest.TestSuite
+import matlab.unittest.selectors.HasTag
+
+suite = TestSuite.fromFolder(fileparts(mfilename('fullpath')));
+if options.GUI
+    suite = suite.selectIf(HasTag("GUI"));
+else
+    suite = suite.selectIf(~HasTag("GUI"));
+end
+if nameFilter ~= ""
+    suite = suite.selectIf("Name", nameFilter);
+end
+if isempty(suite)
+    error('pinhole:tests:noneSelected', 'No tests match "%s".', nameFilter);
+end
+
+results = run(suite);
+disp(table(results));
+assertSuccess(results);
 end
