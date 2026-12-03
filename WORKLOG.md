@@ -343,6 +343,65 @@ branch labels were moved: `git branch -f feature/matlab-app main`, switch to it,
 `git branch -f main origin/main`. No commit was lost and no published history changed. From
 now on every commit runs with a current-branch check in the same command.
 
+**Implementation, continued (2026-12-03)**
+- **`pinhole.api` in display units.** Every function takes name-value inputs named with their
+  unit (`Diameter_um`, `ImageDistance_mm`, `ObjectDistance_m`, …), validates them, converts to
+  SI, calls `+pinhole`, and returns unit-named, plot-ready fields (`ee50_um`, `psf.x_um`,
+  `imageX_mm`, …). All ranges and choices live in one private `limits.m`; `pinhole.api.init`
+  returns them so the window's controls use the same numbers. Errors carry
+  `pinhole:api:outOfRange`, `:invalidChoice` or `:invalidInput` and name the input and its
+  range. The Python pipeline's conversions and input limits moved here unchanged (same ranges
+  as the web app's `models.py`). New: `bestTable` (reads `results/bestDiameters.csv`),
+  `renderCase` returns image-plane axes and the ISETCam `oi` (for `oiWindow`).
+- `test_api.m`: all 12 failed against the old API, all pass against the new one. A planted
+  µm→mm bug in the crossover conversion failed 3 of them (then reverted).
+- **The Pinhole Explorer** (`matlab/+pinhole/+app/Explorer.m`, `matlab/pinholeExplorer.m`): a
+  `uifigure` written as code. Left panel: diameter, L, object at infinity / distance, light,
+  wavelength, shape, grid, samples across the pinhole, **Compute PSF and theory**. Tabs: PSF
+  and MTF (with metrics text), Theory, Sweep, Render (with *Open in oiWindow*), Best diameters.
+  Every callback passes control values unchanged to one `pinhole.api` call and plots the
+  returned fields unchanged; errors clear the panel and show a `uialert`.
+- MATLAB syntax finding: `Name=Value` arguments cannot be followed by a `{:}` cell expansion
+  in the same call; the window builds one argument cell instead.
+- **Finding: a hidden `uifigure` works under `matlab -batch` on Windows**, so `test_app.m`
+  (7 tests: every plot is exactly the `pinhole.api` result, controls use the backend's limits,
+  errors clear the panel) is part of `make verify`. A planted `/1000` in the MTF plot failed it
+  (then reverted). `test_app_gui.m` (3 tests, real typing and clicks, tag `GUI`) passes with
+  `make test-gui`, which also works from `-batch` but opens windows, so it is not in `verify`.
+- `make lint` reports no issues, and fails on a planted unused variable (probe file deleted).
+- **Looked at the window** (`make screenshots`, which saves `figures/explorer-*.png`; Windows,
+  MATLAB dark theme). Fixed what the pictures showed: `xline` labels do not render on log axes,
+  so the reference lines are named in legends; "Scene width at the object: Inf m" now reads
+  "Object at infinity"; the scene axes' toolbar covered its title. The defocus (needed by check
+  1.7 of the validation procedure) was added to the metrics text. Not fixed: the best-diameter
+  table pads numbers with zeros (`uitable` offers no format for table data).
+- Numbers seen in the window: MTF50 2.568 cyc/mm and EE50 150.4 µm at 229 µm (∞, 550 nm); an
+  11-diameter sweep finds best MTF50 228.6 µm (published 229.1); slanted-edge vs PSF MTF50
+  2.594 vs 2.544 cyc/mm (2%).
+- **`make reference` ran for the first time** (87 s): the self-check passes (numerical axial
+  gain = closed form in every row). Spot comparison with the published table: best MTF50
+  228.3/206.5/248.2/222.8/186.4 µm vs 229.1/206.2/247.9/223.0/186.5 (within 0.4%); best EE50
+  247.9 vs 253.7 µm at ∞, 550 nm (2.3%, inside the 3% tolerance); MTF50 at 229 µm 2.5709 vs
+  2.568 (0.1%). This is my spot check, not the user's run of the procedure.
+- Docs: README rewritten for the host-MATLAB setup (what to install, `make deps`, how to check
+  whether MATLAB is on the `PATH`, commands, screenshot); `docs/validation-procedure.md`
+  rewritten for the window (Level 5 now tests the window's own behavior, e.g. a second
+  `pinholeExplorer` reuses the window); ARCHITECTURE.md updated to what was built; help text
+  in `aperture.m`, `makeScene.m` and `validation/` no longer mentions `models.py` or the web app.
+- `make verify`: lint clean, 28 tests pass: `test_pinhole` 9 (its old struct-API test was
+  replaced by `test_api`), `test_api` 12, `test_app` 7. `make test-gui`: 3 pass.
+
+**Not verified**
+- `make verify` from a fresh clone on another machine (only this one, with MATLAB already
+  installed); macOS or Linux at all (the Makefile and `startup_pinhole` are written for both).
+- The window in MATLAB's light theme, or at small screen sizes.
+- `oiWindow` from the *Open in oiWindow* button (it is enabled after a render, but no test
+  presses it: it opens an ISETCam window).
+- A broadband sweep in the window (only the API's validation of its limits is tested).
+- Whether the Image Processing Toolbox is the only toolbox needed on every code path (it is
+  the only one installed here besides MATLAB, and everything ran).
+- The full validation procedure, run by a person, with the results sheet filled in.
+
 ## Results
 
 L = 50 mm. Diameters in µm. Theory columns for the broadband rows use 555 nm. The full table is in
@@ -396,16 +455,13 @@ L = 50 mm. Diameters in µm. Theory columns for the broadband rows use 555 nm. T
 ## Open items
 
 ### MATLAB app: next steps
-- **Build and verify the Pinhole Explorer.** Carry out the approved plan on
-  `feature/matlab-app`, then run `make verify` and `make reference` on the host's MATLAB and
-  open the window with `make app`. Show each `pinhole.api` test, and the app test, failing once
-  (e.g. a deliberately wrong expected value or unit) before it passes. Check that a hidden
-  `uifigure` can be created under `matlab -batch` on Windows; if not, the app tests move to
-  `make test-gui`. Also still unverified from the web-app session: whether the Image
-  Processing Toolbox is the only toolbox ISETCam needs on these code paths.
-- **More work on testing and validation (user priority).** Rewrite
-  `docs/validation-procedure.md` for the window instead of the web page, run it end to end, and
-  keep the filled-in results sheet. Extend it:
+- **Try the Explorer and review the branch.** `make app` on your machine; check the window in
+  your theme and screen size; press *Open in oiWindow* after a render; run one broadband
+  sweep. Then open the pull request for `feature/matlab-app` when satisfied. Also try
+  `make verify` from a fresh clone (ideally on a teammate's machine, and on macOS).
+- **More work on testing and validation (user priority).** Run
+  `docs/validation-procedure.md` end to end (now written for the window) and keep the
+  filled-in results sheet. Extend it:
   independent broadband check (CIE photopic curve from another source), an independent
   renderer check, a non-paraxial (Rayleigh–Sommerfeld) comparison, and a second person writing
   their own reference from the equations without reading the code. Consider adding the
@@ -426,8 +482,11 @@ L = 50 mm. Diameters in µm. Theory columns for the broadband rows use 555 nm. T
 - **Long computations.** A broadband sweep takes minutes and blocks MATLAB while it runs; the
   window shows a progress dialog. Consider making it cancelable (checked between diameters in
   `pinhole.sweep`) and caching results for inputs already computed.
-- **MATLAB code linting.** Add `make lint` (`codeIssues` on `matlab/` and `validation/`) as
-  part of `make verify` (in the plan).
+- **Best-diameter table formatting.** The window's table pads values with zeros (168.6000);
+  `uitable` has no number format for table data. If it matters, `pinhole.api.bestTable`
+  could return the values as formatted text for display (backend formatting).
+- **Explorer size.** `Explorer.m` is about 530 lines; split it into one file per tab when the
+  v2 shape and scene work adds to it.
 - **The web app, parked.** `feature/web-app` stays as it was left (unverified: the container
   license was never activated). Revisit it only if people without MATLAB need access.
 

@@ -241,6 +241,7 @@ classdef Explorer < handle
                 sprintf("One Fresnel zone %.4g um", t.oneFresnelZone_um)
                 sprintf("Fresnel number   %.4g", t.fresnelNumber)
                 sprintf("Leff             %.4g mm", t.effectiveDistance_mm)
+                sprintf("Defocus          %.4g diopters", s.defocus_diopters)
                 ""
                 sprintf("Grid %d, dx %.3g um, %.0f samples across", ...
                     s.nPixels, s.dx_um, s.pupilSamples)

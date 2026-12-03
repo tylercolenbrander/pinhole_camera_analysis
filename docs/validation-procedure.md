@@ -1,4 +1,4 @@
-# Validation procedure for the pinhole web app
+# Validation procedure for the Pinhole Explorer
 
 A test procedure to run by hand, outside the app's own test suite, to decide
 whether the numbers the app shows are right. It does not rely on anything the
@@ -12,8 +12,10 @@ spreadsheet or print it). Date it and note the commit you tested
 
 ## What you need
 
-- The app running: `make up`, then open <http://127.0.0.1:8000>.
-- MATLAB on your own computer (any recent release, no toolboxes) for Level 2.
+- The Pinhole Explorer open: `make app`, or `pinholeExplorer` in MATLAB from
+  the `matlab/` folder.
+- For Level 2, `make reference`, or any recent MATLAB release with no
+  toolboxes.
 - A calculator, or any tool you trust, for Level 1.
 - About two hours for everything; Levels 1 and 4 alone take about 30 minutes.
 
@@ -26,7 +28,7 @@ All cases use **L = 50 mm** unless stated. Enter it in the left-hand panel.
 |---|---|---|---|
 | 1 | Closed-form formulas, by hand | Wrong units, inputs not reaching MATLAB, wrong theory | Nothing |
 | 2 | `validation/pinholeReference.m`: direct Fresnel integral and exact OTF integral | Wrong PSF physics, sampling, metric definitions | Only the paraxial (Fresnel) model |
-| 3 | The original MATLAB analysis scripts on your desktop | Plumbing errors between MATLAB and the page | The `+pinhole` code and ISETCam |
+| 3 | The original MATLAB analysis scripts | Plumbing and unit errors between the window and the physics | The `+pinhole` code and ISETCam |
 | 4 | Physical scaling laws | Errors that keep each number plausible but break the trend | Nothing |
 | 5 | Expected error behavior | Bad inputs that are accepted, or errors that leave stale plots | Nothing |
 
@@ -49,7 +51,7 @@ Formulas (λ in m, L and dObj in m, D in m):
 - Exact on-axis gain: (Leff/L)² · 4 sin²(π (D/2)² / (2 λ Leff))
 
 Steps: set the inputs, press **Compute PSF and theory**, and read the values
-under the PSF panel and the vertical lines on the Theory plot. Compare with
+in the text beside the PSF and in the legend of the **Theory** tab. Compare with
 your own calculation. The worked values below are for checking your
 arithmetic.
 
@@ -96,19 +98,22 @@ app.
 
 Steps:
 
-1. Open MATLAB on your computer (not in the container), `cd` into the
-   repository's `validation/` folder.
-2. Run `restoredefaultpath` and then `run_independent_checks`. The script
-   stops if ISETCam or `+pinhole` is on the path. It takes 1–3 minutes.
+1. Run `make reference`. It clears the MATLAB path first, then runs
+   `run_independent_checks` in `validation/`. (By hand: open MATLAB, `cd`
+   into `validation/`, run `restoredefaultpath`, then
+   `run_independent_checks`.) The script stops if ISETCam or `+pinhole` is
+   on the path. It takes 1–3 minutes.
+2. Keep the printed tables A and B for the steps below.
 3. Check the script's self-consistency first: in table A, `axial` (numerical)
    must match `axialExa` (closed form) to within 0.5%. If not, the reference
    itself is not converged and Level 2 cannot be used until that is fixed.
-4. For each row of table A, enter the case in the app (single wavelength,
-   default grid) and record MTF50, EE50, on-axis gain and peak gain.
-5. For each row of table B, run **Run sweep** in the app at that object
-   distance and wavelength (e.g. 150–400 µm, 21 diameters) and record
-   "Best D by MTF50" and "Best D by EE50". Also compare with the
-   precomputed table at the bottom of the page.
+4. For each row of table A, enter the case in the Explorer (single
+   wavelength, default grid) and record MTF50, EE50, on-axis gain and peak
+   gain from the text beside the PSF.
+5. For each row of table B, press **Run sweep** on the **Sweep** tab at that
+   object distance and wavelength (e.g. 150–400 µm, 21 diameters) and record
+   "Best MTF50" and "Best EE50" from the legends. Also compare with the
+   **Best diameters** tab.
 
 Tolerances (app vs reference):
 
@@ -125,25 +130,26 @@ deliberately avoided: there the relative error is meaningless.
 
 ## Level 3: the original MATLAB analysis
 
-This checks that the web app delivers what the MATLAB code computes, with no
+This checks that the Explorer shows what the MATLAB code computes, with no
 unit or plumbing errors in between. It is not an independent check of the
-physics, because the app runs the same `+pinhole` code.
+physics, because the Explorer runs the same `+pinhole` code.
 
-1. On your computer, with ISETCam next to the repository, run in MATLAB:
-   `cd matlab; startup_pinhole; runtests('test_pinhole')`. All tests pass.
-2. Run `s_pinholeSweep` (about 9 minutes) and compare the new
+1. Run `make test`. All tests pass.
+2. Run `make clean` (it deletes the cached `results/sweep.mat`), then
+   `make figures` (about 9 minutes), and compare the new
    `results/bestDiameters.csv` with the committed one (`git diff results/`).
    Values may change only in the last digit.
-3. In the app, run a sweep at ∞, 550 nm, 50–1500 µm, 40 diameters: best
+3. In the Explorer, run a sweep at ∞, 550 nm, 50–1500 µm, 40 diameters: best
    MTF50 must equal the table's 229.1 µm within 1%.
-4. Run `s_pinholeRender` and compare its printed table (MTF50 from the PSF vs
-   from the slanted edge, at D = 75, 225 and 675 µm, object at 1 m) with the
-   app's Render panel (scene "Slanted edge", 16°, same D and distance).
-   Agreement within 2%.
+4. Compare the table `make figures` printed for `s_pinholeRender` (MTF50 from
+   the PSF vs from the slanted edge, at D = 75, 225 and 675 µm, object at
+   1 m) with the Explorer's **Render** tab (scene "slanted-edge", 16°, same
+   D and distance). Agreement within 2%.
 
 ## Level 4: physical scaling laws
 
-Each check uses the app's **Run sweep** (single wavelength unless stated).
+Each check uses **Run sweep** on the **Sweep** tab (single wavelength unless
+stated).
 
 | ID | Check | Expected |
 |---|---|---|
@@ -165,19 +171,19 @@ computed before.
 
 | ID | Action | Expected |
 |---|---|---|
-| 5.1 | Diameter 0, or 10000 µm | One plain error message; no plot remains |
-| 5.2 | Sweep from 300 to 310 µm | Message "d_max_um must be at least 1.2 times d_min_um" |
-| 5.3 | Broadband light with grid 2048 | Message about n_pixels; no stale PSF beside it |
+| 5.1 | Type diameter 0, or 10000 µm | The field refuses it and keeps the previous value (its range comes from the backend) |
+| 5.2 | Sweep from 300 to 310 µm | Message "DiameterMax_um must be at least 1.2 times DiameterMin_um." |
+| 5.3 | Broadband light with grid 2048, then Compute | Message about NPixels; no stale PSF beside it |
 | 5.4 | Compute a valid case, then an invalid one | The old plots disappear when the error appears |
-| 5.5 | Stop the app (`make down`) and press a button | "Cannot reach the app" message |
-| 5.6 | Render the star pattern at 2° with D 60 µm | A sampling warning is shown under the images |
-| 5.7 | Open <http://127.0.0.1:8000/docs> | Every field shows its unit and range |
+| 5.5 | Run `pinholeExplorer` again while the window is open | The same window comes to the front; no second window |
+| 5.6 | Render the star pattern at 2° with D 60 µm | A sampling warning is shown under the image |
+| 5.7 | In MATLAB: `pinhole.api.psfCase(Diameter_um=2)` | Error naming `Diameter_um` and its range 5–5000 |
 
 ## Results sheet
 
 Tester: ____________  Date: __________  Commit: __________  MATLAB release (Level 2): ________
 
-| ID | Expected (from table / script) | Tolerance | App value | Pass? | Notes |
+| ID | Expected (from table / script) | Tolerance | Explorer value | Pass? | Notes |
 |---|---|---|---|---|---|
 | 1.1 | 259.0 µm | exact | | | |
 | 1.2 | 315.1 µm | exact | | | |
@@ -210,7 +216,7 @@ Tester: ____________  Date: __________  Commit: __________  MATLAB release (Leve
 | 2.B.5 best MTF50 D, 0.1 m, 550 | (script) | 3% | | | |
 | 3.1 MATLAB unit tests | all pass | — | | | |
 | 3.2 CSV regenerated | unchanged | last digit | | | |
-| 3.3 app sweep best MTF50 | 229.1 µm | 1% | | | |
+| 3.3 Explorer sweep best MTF50 | 229.1 µm | 1% | | | |
 | 3.4 render table | s_pinholeRender values | 2% | | | |
 | 4.1 – 4.10 | see Level 4 | see Level 4 | | | |
 | 5.1 – 5.7 | see Level 5 | — | | | |

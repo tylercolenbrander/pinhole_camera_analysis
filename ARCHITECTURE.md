@@ -41,12 +41,19 @@ matlab/              all MATLAB code
                      (named, validated), converted to SI, plot-ready structs
                      out, no drawing (init, psfCase, sweepCase, theoryCurves,
                      renderCase, bestTable; light is a helper they share)
+  +pinhole/+api/private/  limits.m (every input's range or choices, the one
+                     place they live), the validators mustBeWithin and
+                     mustBeChoice, checkBroadband, theoryDisplay
   +pinhole/+app/     the frontend, the Pinhole Explorer: Explorer.m (the
-                     window, a handle class), and one file per panel if
-                     Explorer.m grows past ~400 lines
-  tests/             test_pinhole.m (physics and api), test_app.m (the app,
-                     driven from code), runPinholeTests.m (used by make test)
-  s_*.m, fise_*.m    the analysis scripts
+                     window, a handle class); split into one file per tab
+                     if it grows much past its current ~550 lines
+  tests/             test_pinhole.m (physics), test_api.m (pinhole.api),
+                     test_app.m (the window, hidden, driven from code),
+                     test_app_gui.m (real clicks, tag GUI); runPinholeTests,
+                     runPinholeLint and pinholeEnvironmentCheck, which the
+                     Makefile calls
+  s_*.m, fise_*.m    the analysis scripts; s_explorerScreenshots.m saves a
+                     picture of each Explorer tab (make screenshots)
   startup_pinhole.m  puts ISETCam and matlab/ on the path, for this session
   pinholeExplorer.m  opens the app: runs startup_pinhole, then the window
 validation/          independent reference for the manual validation
@@ -54,7 +61,7 @@ validation/          independent reference for the manual validation
 docs/                decision records, and the validation procedure
 deps/                third-party code fetched by make deps (gitignored)
 figures/  results/   outputs of the analysis scripts (results/bestDiameters.csv
-                     is shown by the app)
+                     is shown by the app), and the Explorer screenshots
 Makefile  README.md  ARCHITECTURE.md  AGENTS.md  CLAUDE.md  WORKLOG.md
 .gitignore  .gitattributes  .env.example
 ```
@@ -68,6 +75,15 @@ Makefile  README.md  ARCHITECTURE.md  AGENTS.md  CLAUDE.md  WORKLOG.md
   passes their values unchanged to one `pinhole.api` function, and plots the
   returned fields unchanged. Callbacks do no arithmetic, not even unit
   scaling: axis labels come from the units in the returned field names.
+  Formatting a returned number as text (`sprintf`) is drawing, not
+  calculation.
+- Every control's range and every list (sources, grid sizes, shapes, scenes)
+  comes from `pinhole.api.init`, so the window holds no numbers of its own.
+  The button methods (`computePsf`, `runSweep`, `renderScene`,
+  `openInOiWindow`) are public, so tests can call them; each keeps its last
+  result (`LastPsf`, …) and the last error message (`LastError`).
+- Reference lines (crossover, Rayleigh, best diameter) are named in legends,
+  because `xline` labels do not render on log axes.
 - Backend and frontend, in one MATLAB process:
 
   | | Backend: `+pinhole`, `+pinhole/+api` | Frontend: `+pinhole/+app` |
@@ -80,9 +96,9 @@ Makefile  README.md  ARCHITECTURE.md  AGENTS.md  CLAUDE.md  WORKLOG.md
 
   | Panel | Button / control | MATLAB |
   |---|---|---|
-  | PSF | Compute PSF | `pinhole.api.psfCase` |
+  | PSF and MTF | Compute PSF and theory | `pinhole.api.psfCase` |
+  | Theory | the same button | `pinhole.api.theoryCurves` |
   | Sweep | Run sweep | `pinhole.api.sweepCase` |
-  | Theory | updates with the PSF inputs | `pinhole.api.theoryCurves` |
   | Render | Render scene | `pinhole.api.renderCase` |
   | Best diameters | shown at startup | `pinhole.api.bestTable` (reads `results/bestDiameters.csv`) |
 
@@ -94,12 +110,13 @@ Makefile  README.md  ARCHITECTURE.md  AGENTS.md  CLAUDE.md  WORKLOG.md
   is not moved to a background pool, because ISETCam keeps session state that
   is not safe to share between workers.
 - Errors: a callback catches the error, clears that panel's plot, and shows
-  the message in a `uialert`. Invalid input never reaches the physics,
-  because the `arguments` blocks in `pinhole.api` reject it with a message
-  naming the field and its allowed range.
-- Closing the window deletes the object and its timers; it leaves the path
-  and the ISETCam session as they are, so the analysis scripts still run in
-  the same MATLAB.
+  the message in a `uialert` (when the window is visible) and in the status
+  line. Invalid input never reaches the physics, because the `arguments`
+  blocks in `pinhole.api` reject it (`pinhole:api:outOfRange`,
+  `:invalidChoice`, `:invalidInput`) with a message naming the input and its
+  allowed range.
+- Closing the window deletes the object; it leaves the path and the ISETCam
+  session as they are, so the analysis scripts still run in the same MATLAB.
 
 ### Extending (v2)
 
@@ -130,18 +147,24 @@ Makefile  README.md  ARCHITECTURE.md  AGENTS.md  CLAUDE.md  WORKLOG.md
 ## Testing
 
 - `make test` runs `matlab -batch` with `runPinholeTests`, which runs every
-  test in `matlab/tests/` and exits non-zero when any test fails.
-- `test_pinhole.m` checks the physics against known values (closed forms,
-  the headline 229 µm result), checks each `pinhole.api` function's output
-  in display units against the same closed forms (so a wrong conversion
-  fails), and checks that each one rejects bad input.
-- `test_app.m` creates the Explorer with its window hidden, sets controls and
-  calls the callbacks from code, then checks that what is plotted is exactly
-  the `pinhole.api` result for the same inputs. This catches wiring errors,
-  and any arithmetic that crept into the frontend.
-- Gesture tests (`matlab.uitest`, real clicks) need a visible desktop and are
-  tagged `GUI`. `make test-gui` runs them; `make verify` does not.
-- Nothing tests how the window looks. That is checked by eye.
+  test in `matlab/tests/` except those tagged `GUI`, and exits non-zero when
+  any test fails.
+- `test_pinhole.m` checks the physics against closed-form limits (Airy,
+  geometric shadow, exact Fresnel on-axis irradiance) and grid convergence.
+- `test_api.m` checks each `pinhole.api` function's output in display units
+  against closed forms and published values (the 229 µm headline, the
+  slanted-edge cross-check), so a wrong unit conversion fails, and checks
+  that bad input is rejected with the right error identifier.
+- `test_app.m` creates the Explorer with its window hidden (this works under
+  `matlab -batch`), sets controls and calls the button methods, then checks
+  that what is plotted is exactly the `pinhole.api` result for the same
+  inputs. This catches wiring errors, and any arithmetic that crept into the
+  frontend.
+- `test_app_gui.m` types and clicks in a visible window (`matlab.uitest`) and
+  is tagged `GUI`. `make test-gui` runs it; `make verify` does not, because
+  it opens windows on the desktop.
+- Nothing tests how the window looks. `make screenshots` saves a picture of
+  each tab for checking by eye.
 
 ## Makefile
 
@@ -160,10 +183,14 @@ Everyday:
 
 While developing:
 
-- `test`: run the MATLAB tests (`TEST_ARGS` passes a name or tag filter).
-- `test-gui`: run the gesture tests (needs a desktop session).
+- `test`: run the MATLAB tests (`TEST_NAME='test_api/*'` selects by name).
+- `test-gui`: run the tests tagged `GUI` (opens windows on the desktop).
 - `lint`: run `codeIssues` on `matlab/` and `validation/`; fail on any issue.
 - `figures`: rerun the analysis scripts that write `figures/` and `results/`.
+  `s_pinholeSweep` reuses `results/sweep.mat` when its parameters match;
+  `make clean` first to recompute it (about 9 minutes).
+- `screenshots`: save a picture of each Explorer tab in
+  `figures/explorer-*.png` (opens a window for about a minute).
 - `reference`: run the independent reference checks in `validation/`, with
   only base MATLAB on the path.
 
@@ -175,9 +202,11 @@ Only when setting up or changing dependencies:
 - `matlab-check`: print the MATLAB release and installed toolboxes, check
   them against the list above, and check that ISETCam loads.
 
-Every MATLAB target runs `matlab -batch` with `MATLAB_PREFDIR` set to
-`.matlab_prefs/` inside the repository, so batch runs never touch the user's
-own MATLAB preferences.
+Every MATLAB target except `app` runs `matlab -batch` with `MATLAB_PREFDIR`
+set to `.matlab_prefs/` inside the repository, so batch runs never touch the
+user's own MATLAB preferences; `app` opens the user's normal MATLAB desktop.
+MATLAB text inside `-batch "..."` uses single quotes: escaped double quotes
+do not survive the Windows MATLAB launcher.
 
 ## Departures from the standard template, and why
 
