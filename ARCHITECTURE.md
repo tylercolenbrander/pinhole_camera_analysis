@@ -5,7 +5,8 @@ changes. The rules that apply to every task are in AGENTS.md.
 
 ## Current state
 
-- The MATLAB/ISETCam analysis in `matlab/` (unchanged physics; see WORKLOG.md).
+- The MATLAB/ISETCam analysis in `matlab/` (see WORKLOG.md), for circular and
+  non-circular pinholes (built-in shapes, or a black-and-white image in `shapes/`).
 - A desktop app, the Pinhole Explorer: a `uifigure` window written in plain
   MATLAB code that runs inside the user's own MATLAB and calls
   `pinhole.api.*` directly.
@@ -43,12 +44,15 @@ matlab/              all MATLAB code
                      renderCase, bestTable; light is a helper they share)
   +pinhole/+api/private/  limits.m (every input's range or choices, the one
                      place they live), the validators mustBeWithin,
-                     mustBeChoice and mustBeImageFile, checkBroadband,
-                     theoryDisplay
-  +pinhole/+app/     the frontend, the Pinhole Explorer: Explorer.m (the
-                     window, a handle class); split into one file per tab
-                     if it grows much past its current ~600 lines
-  tests/             test_pinhole.m (physics), test_api.m (pinhole.api),
+                     mustBeChoice, mustBeImageFile and mustBeMaskFile,
+                     loadShape (shape choice and sampling check),
+                     shapeDisplay, checkBroadband, theoryDisplay
+  +pinhole/+app/@Explorer/  the frontend, the Pinhole Explorer, a handle
+                     class in a class folder: Explorer.m (properties, the
+                     buttons, inputs, errors), buildControls.m, and one
+                     build<Tab>Tab.m and draw<Result>.m per tab
+  tests/             test_pinhole.m (physics), test_shapes.m (non-circular
+                     pinholes), test_api.m (pinhole.api),
                      test_app.m (the window, hidden, driven from code),
                      test_app_gui.m (real clicks, tag GUI); runPinholeTests,
                      runPinholeLint and pinholeEnvironmentCheck, which the
@@ -56,14 +60,21 @@ matlab/              all MATLAB code
                      test writes, under .test_tmp/ (gitignored)
   s_*.m, fise_*.m    the analysis scripts; s_explorerScreenshots.m saves a
                      picture of each Explorer tab (make screenshots)
+  pinholeParameters.m  the parameters of the s_pinhole* scripts, and the
+                     shape from make figures SHAPE=/SHAPE_FILE=
+  pinholeShapeCheck.m, pinholeShapeTemplate.m  make shape-check and
+                     make shape-template
   startup_pinhole.m  puts ISETCam and matlab/ on the path, for this session
   pinholeExplorer.m  opens the app: runs startup_pinhole, then the window
 validation/          independent reference for the manual validation
                      (base MATLAB only; never called by the app or +pinhole)
+shapes/              pinhole shape images: template.png, example-keyhole.png,
+                     and the team's own (committed)
 docs/                decision records, and the validation procedure
 deps/                third-party code fetched by make deps (gitignored)
 figures/  results/   outputs of the analysis scripts (results/bestDiameters.csv
-                     is shown by the app), and the Explorer screenshots
+                     is shown by the app; other shapes add -<shape> to each
+                     name), and the Explorer screenshots
 Makefile  README.md  ARCHITECTURE.md  AGENTS.md  CLAUDE.md  WORKLOG.md
 .gitignore  .gitattributes  .env.example
 ```
@@ -82,7 +93,7 @@ Makefile  README.md  ARCHITECTURE.md  AGENTS.md  CLAUDE.md  WORKLOG.md
 - Every control's range and every list (sources, grid sizes, shapes, scenes)
   comes from `pinhole.api.init`, so the window holds no numbers of its own.
   The button methods (`computePsf`, `runSweep`, `renderScene`,
-  `openInOiWindow`) are public, so tests can call them; each keeps its last
+  `chooseShapeFile`, `chooseImageFile`, `openInOiWindow`) are public, so tests can call them; each keeps its last
   result (`LastPsf`, …) and the last error message (`LastError`).
 - Reference lines (crossover, Rayleigh, best diameter) are named in legends,
   because `xline` labels do not render on log axes.
@@ -122,10 +133,11 @@ Makefile  README.md  ARCHITECTURE.md  AGENTS.md  CLAUDE.md  WORKLOG.md
 
 ### Extending (v2)
 
-- **Pinhole shape:** add a case to `matlab/+pinhole/aperture.m` that builds a
-  mask on the wvf pupil grid. The app's shape list comes from
-  `pinhole.aperture("list")`, so it needs no change. Rendering needs its own
-  path for non-circular pupils (`renderScene` refuses them for now).
+- **Pinhole shape:** add a case to `insideShape` in
+  `matlab/+pinhole/aperture.m` (a test of whether a point, in units of D, is
+  open) and its name to `BUILT_IN`. The app's shape list comes from
+  `pinhole.aperture("list")`, so it needs no change. Or draw a mask file (see
+  *Pinhole shapes* below); that needs no code at all.
 - **Scene:** add a case to `matlab/+pinhole/makeScene.m`; the app's list comes
   from `pinhole.makeScene("list")`.
 - **A user's image** is the scene "image-file". The window only collects the
@@ -136,6 +148,40 @@ Makefile  README.md  ARCHITECTURE.md  AGENTS.md  CLAUDE.md  WORKLOG.md
   `:unreadableImage`) and `makeScene` reads and resizes it. The allowed
   extensions and row counts live in `limits.m`. The path is kept for the
   session only, never saved to preferences.
+
+### Pinhole shapes
+
+- A shape lives in a square of side D and must fit inside the circle of
+  diameter D that touches its edges: **D is the diameter of the enclosing
+  circle** (user decision). ISETCam's `wvfComputePupilFunction` stretches the
+  aperture matrix over the bounding square of its circular pupil and zeros
+  everything outside the circle, so this matches what ISETCam can model.
+- `pinhole.aperture` returns a struct: `mask` (logical, row 1 at the top,
+  drawn as seen from behind the pinhole), `isetcamMask` (`[]` for the circle,
+  so ISETCam's exact pupil and the published circle results are unchanged),
+  `openFraction` and `minWidthFraction` (twice the largest inscribed radius of
+  the narrowest opening, from `bwdist`). Built-in shapes are inside/outside
+  formulas on a 1024 grid; a mask file is a black-and-white PNG/BMP/TIFF,
+  square, 64-4096 px, thresholded at 50% (user decision: no gray levels).
+- Physics that changes with the shape: `createWvf` sizes the PSF window from
+  the diffraction of the narrowest opening (a slit spreads light across its
+  width) and refuses a pupil wider than half the grid (`pinhole:createWvf:grid`);
+  `psfMetrics` uses the real open area for the gains, and reports MTF50 along
+  the x and y frequency axes beside the orientation average; the sweep finds
+  the best D for each. `renderScene` passes the mask to `oiCompute`
+  (`'aperture'`), which hands it to `wvfCompute`.
+- Orientation, tested: a hole drawn top-left moves the PSF, and a rendered
+  point, right and down by s(1 + L/dObj), i.e. the blur is the shape turned
+  180 degrees in the image, as the physics says. ISETCam's convention agreed;
+  no flip was needed.
+- The closed forms (Theory tab, 9.3.3 crossover, Rayleigh) are for circles;
+  for other shapes they are shown as a reference for a circle of the same D.
+- Validation: `pinhole.api` checks a shape file (`mustBeMaskFile`) and its
+  sampling (`loadShape`: at least 4 pupil samples across the narrowest
+  opening, `pinhole:api:shapeSampling`, naming the PupilSamples to use);
+  `pinhole.aperture` checks the drawing (`pinhole:aperture:notSquare`,
+  `:size`, `:noOpening`, `:outsideCircle`). `make shape-check` runs the same
+  checks on a file from the terminal.
 
 ## Dependencies
 
@@ -161,6 +207,11 @@ Makefile  README.md  ARCHITECTURE.md  AGENTS.md  CLAUDE.md  WORKLOG.md
   any test fails.
 - `test_pinhole.m` checks the physics against closed-form limits (Airy,
   geometric shadow, exact Fresnel on-axis irradiance) and grid convergence.
+- `test_shapes.m` checks non-circular pinholes against closed forms: a
+  rectangle's MTF50 along x and y in the far field (w/(2 lambda L)) and with
+  defocus (the separable defocused-slit OTF), its peak A/(lambda L)^2, the
+  orientation of an off-center hole through both the PSF and `renderScene`,
+  a disk drawn in a file against the built-in circle, and the file rules.
 - `test_api.m` checks each `pinhole.api` function's output in display units
   against closed forms and published values (the 229 µm headline, the
   slanted-edge cross-check), so a wrong unit conversion fails, and checks
@@ -192,7 +243,7 @@ Everyday:
 - `app`: open MATLAB with the Pinhole Explorer.
 - `verify`: check that it all works (lint, then test).
 - `clean`: return to the state of a fresh clone. Removes generated files
-  (`results/sweep.mat`, `.matlab_prefs/`, `.test_tmp/`) and keeps `.env`
+  (`results/sweep*.mat`, `.matlab_prefs/`, `.test_tmp/`) and keeps `.env`
   and `deps/`.
 
 While developing:
@@ -201,10 +252,16 @@ While developing:
 - `test-gui`: run the tests tagged `GUI` (opens windows on the desktop).
 - `lint`: run `codeIssues` on `matlab/` and `validation/`; fail on any issue.
 - `figures`: rerun the analysis scripts that write `figures/` and `results/`.
+  `SHAPE=<name>` or `SHAPE_FILE=<file>` runs them for another pinhole shape
+  (passed to MATLAB as the environment variables `PINHOLE_SHAPE` and
+  `PINHOLE_SHAPE_FILE`, read by `pinholeParameters`); each output name then
+  gets `-<shape>` added.
   `s_pinholeSweep` reuses `results/sweep.mat` when its parameters match;
   `make clean` first to recompute it (about 9 minutes). The parameters are
-  variables at the top of each script; the README lists the rules for
-  changing them.
+  in `matlab/pinholeParameters.m`, which checks the rules the scripts rely
+  on; the README lists them.
+- `shape-check`: check a shape image against the rules (`SHAPE_FILE=...`).
+- `shape-template`: write `shapes/template.png` and an example shape.
 - `screenshots`: save a picture of each Explorer tab in
   `figures/explorer-*.png` (opens a window for about a minute).
 - `reference`: run the independent reference checks in `validation/`, with

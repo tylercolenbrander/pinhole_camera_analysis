@@ -476,6 +476,142 @@ Committed as `bd03847` and `97af3c9`. At the user's request, pushed with `make p
 - A large photo.
 - A screenshot with a user image rendered.
 
+## 2026-12-03/04: Pinhole shapes (branch `feature/pinhole-shapes`)
+
+**Request.** The user asked to run the same analysis with shapes other than circular pinholes,
+for the best format for uploading shapes and any restrictions, and for other open items that
+fit the same update. Plan approved with these decisions:
+- D is the diameter of the **enclosing circle**.
+- Shapes are **black and white only** (no gray transparency).
+- The suggested built-in shapes.
+- Include the Explorer split and the shared parameter file.
+- Work on a new branch, `feature/pinhole-shapes`, made from `feature/matlab-app`.
+
+The user also asked for step-by-step README instructions for defining and uploading shape
+files, and for a report on whether `renderScene` works with shapes.
+
+**Format decision.**
+- Built-in shapes are defined in code as inside/outside formulas: exact and reviewable.
+- Custom shapes are a square black-and-white PNG (or BMP/TIFF) whose width is D. This
+  matches how ISETCam takes an aperture: `wvfComputePupilFunction` stretches the matrix over
+  the bounding square of its circular pupil and zeros everything outside the circle.
+- Rejected: polygon CSV/JSON (awkward for curved pupils), SVG (no parser in base MATLAB),
+  JPEG (gray speckle at the edges).
+- Rules, each enforced with an error that says what to fix:
+  - square, 64 to 4096 px;
+  - gray rounded at 50%, transparent counts as black;
+  - every white pixel inside the D circle;
+  - at least one opening;
+  - narrowest opening at least 4 samples wide;
+  - drawn as seen from behind the pinhole.
+
+**What ISETCam does with a shape (findings).**
+- `wvfCompute(..., 'aperture', mask)` works as described above.
+- `oiCompute(wvf, scene, 'aperture', mask)` passes the mask to `opticsPSF`, which rebuilds the
+  wvf and calls `wvfCompute` with it. So **rendering works for any shape** by passing the mask.
+  `renderScene` no longer refuses shapes.
+- Orientation, tested both in the PSF and through `renderScene`: a hole drawn top-left moves
+  the blur right and down by s(1 + L/dObj). So the blur is the shape turned 180 degrees in the
+  image, as the physics says. ISETCam's convention agreed and no flip was needed. This closes
+  the open "recheck the 180 degree rotation" item.
+- **Found a gap that also affects circles.** oiCompute sizes its pupil grid from the scene's
+  pixels. A large pinhole with a coarse scene is wider than that grid, and ISETCam then
+  squeezes the aperture into it (a 1.5 mm pinhole on a 129-pixel scene moved the blur about
+  7 times too little). `renderScene` now warns when the pinhole is wider than the grid at the
+  shortest wavelength (`pinhole:renderScene:gridSampling`); there was no such check before. At
+  the defaults (16 degrees, 384-512 px) it fires above about 1 mm. In
+  `make figures SHAPE=slit-vertical` the "too large" render (3 x 405 um) triggers it: that one
+  panel is undersampled, and its edge MTF50 is 8% from the PSF value.
+- A second finding while testing: the render pads the scene with its mean, and a shifted blur
+  pulls that padding into one edge. This does not affect normal scenes, but it biased a
+  whole-image centroid, so the test measures near the point.
+
+**Built.**
+- *Physics.*
+  - `pinhole.aperture` returns a struct with `mask`, `isetcamMask` (`[]` for the circle, so the
+    circle's results are unchanged), `openFraction` and `minWidthFraction`. Seven built-ins
+    (square, slit-vertical, bar-horizontal, crescent, u-shape, w-shape, two-pinholes), plus
+    mask-file.
+  - `createWvf` sizes the PSF window from the narrowest opening, and refuses a pupil wider
+    than half the grid.
+  - `psfMetrics` uses the open area for the gains (it assumed pi D^2/4) and adds MTF50 along x
+    and y.
+  - The sweep finds the best D for each metric.
+- *API.*
+  - `ShapeFile` on `psfCase`, `sweepCase` and `renderCase`.
+  - `mustBeMaskFile` and `loadShape`, with `pinhole:api:shapeSampling` naming the
+    `PupilSamples` to use.
+  - Results gain a `shape` struct ready to plot: image, enclosing circle, open area in um^2,
+    equal-area diameter, narrowest opening.
+- *Window.*
+  - Split into a class folder (`@Explorer/`): `Explorer.m` plus `buildControls.m` and a
+    build/draw file per tab.
+  - **Choose shape...**, a shape preview, three MTF curves, the shape numbers in the metrics.
+  - A note on the Theory tab that its formulas are for a circle of the same D.
+  - Found and fixed a stale-plot bug I introduced (a hidden MTF50 line survived the next
+    Compute), with a test that failed first.
+- *Analysis.*
+  - `matlab/pinholeParameters.m` holds the parameters of the three scripts (L had been set in
+    all three) and checks their rules.
+  - `make figures SHAPE=<name>` or `SHAPE_FILE=<file>`. Outputs get `-<shape>` added, and the
+    circle's are never overwritten. Shape tables add the best D along x and y; there is one
+    more figure (MTF50 along x and y).
+  - The CSV records `L_mm`, so the Explorer's note no longer hard-codes L = 50 mm.
+  - `make shape-template` writes `shapes/template.png` (guides in dark gray, which reads as
+    black) and `shapes/example-keyhole.png`. `make shape-check SHAPE_FILE=...` checks a drawing.
+- *Validation.* `validation/rectangleReference.m` (base MATLAB, separable defocused-slit OTF)
+  and section C of `make reference`; Level 6 of the validation procedure.
+- *Docs.* README sections "Pinhole shapes", "Your own pinhole shape" (rules table and seven
+  steps) and the parameter file; ARCHITECTURE "Pinhole shapes"; a new screenshot,
+  `figures/explorer-shape.png`.
+
+**Tests, written first and seen failing** (all 8 of `test_shapes` before the physics existed;
+4 new `test_api` tests; the stale-line test):
+- Rectangle closed forms: MTF50 along x and y in the far field, the peak A/(lambda L)^2, and
+  the defocused-slit OTF at three Fresnel numbers.
+- The orientation through the PSF and through `renderScene`.
+- A disk drawn in a file against the built-in circle.
+- The file rules.
+
+Planted bugs, all caught and reverted:
+- gains with pi D^2/4 failed `test_shapes`;
+- open area reported in mm^2 failed `test_api`.
+
+**Verified.**
+- `make verify`: lint clean, 51 tests passed;
+  `make test-gui` 5 passed.
+- The circle's analysis recomputed from scratch with the new code (the saved sweep predates
+  the shape field, so it was not reused). `results/bestDiameters.csv` is identical apart from
+  the new `L_mm` column.
+- `make reference` section C:
+
+  | D (um) | dObj | MTF50 x (cyc/mm) | MTF50 y (cyc/mm) |
+  |---|---|---|---|
+  | 40 | Inf | 0.1455 | 0.6980 |
+  | 229 | Inf | 0.8322 | 2.7429 |
+  | 500 | Inf | 1.7932 | 1.2908 |
+  | 500 | 0.25 m | 1.7821 | 1.0712 |
+  | 1000 | 1 m | 2.7367 | 0.6025 |
+
+  `test_shapes` checks three of these against the window's numbers (4%).
+- `make figures SHAPE=slit-vertical` (9 min) wrote `results/bestDiameters-slit-vertical.csv`
+  and six figures.
+- I looked at the screenshots (Windows, dark theme).
+
+**First result for the vertical slit** (0.2 D x 0.96 D, L = 50 mm, 550 nm, object at infinity):
+- The best enclosing D by average MTF50 is 413 um.
+- By direction, the best D is 996 um along x and 204 um along y. That is an opening 199 um
+  wide and 196 um tall.
+- So in each direction the slit is sharpest when its extent there is about 200 um, a little
+  below the circle's 229 um. Not yet compared with a 1-D closed-form estimate.
+
+**Not verified.**
+- Picking a shape file through the real dialog (the tests pass the path).
+- The other built-in shapes through `make figures`.
+- A shape drawn in a paint program by a person.
+- The light theme, and macOS/Linux.
+- Level 6 of the validation procedure run by a person.
+
 ## Results
 
 L = 50 mm. Diameters in µm. Theory columns for the broadband rows use 555 nm. The full table is in
@@ -543,29 +679,28 @@ L = 50 mm. Diameters in µm. Theory columns for the broadband rows use 555 nm. T
 - **Critical review of the app.** A fresh, independent review of the whole branch (physics
   plumbing, unit conversion in `pinhole.api`, input validation, error handling, usability of
   the window, documentation), by a reviewer who did not build it.
-- **v2: pinhole shape.** Add shapes in `pinhole.aperture`: slits, bars, W/U-shaped and
-  crescent pupils, several pinholes (see "Pinhole shapes from animal eyes" below). The
-  window's shape list comes from `pinhole.aperture("list")`, so it needs no separate change.
-  Needs: masks on the wvf pupil grid, orientation-resolved MTFs, a rendering path that keeps
-  the mask (`oiCompute` rebuilds a circular pupil), the 180° rotation check, and a shape
-  preview in the window (the mask image returned by `pinhole.api`, drawn as is).
+- **Pinhole shapes: next steps** (shapes themselves done on `feature/pinhole-shapes`, see
+  2026-12-03/04). Run Level 6 of the validation procedure by hand. Run `make figures` for the
+  other built-in shapes and decide which belong in the FISE text. Show the shape tables in the
+  Best diameters tab (it shows only the circle's). Consider MTF at more orientations than x and
+  y (e.g. 45 degrees) for the crescent, U and W. A theory reference for rectangles (per-axis
+  crossover sqrt(2 lambda Leff) for width and height) would give the slit and bar their own
+  Theory tab curves.
 - **v2: scene.** Add scenes in `pinhole.makeScene` (the window's list comes from
   `pinhole.makeScene("list")`): zone plate, HDR point sources, more natural images, a 3-D
   scene with objects at several depths. (The user's own image is done: scene "image-file".)
   Possible follow-ups: honor the EXIF rotation of phone photos; accept ISETCam
   multispectral scene files (`.mat`) for real radiance instead of display RGB.
-- **Sweep parameters are hard-coded in three scripts.** `L` appears in `s_pinholeTheory`,
-  `s_pinholeSweep` and `s_pinholeRender`, and the Best diameters note in the window says
-  L = 50 mm. Consider one shared parameter file, or `make figures` variables, so a change is
-  made once and the note comes from the backend.
 - **Long computations.** A broadband sweep takes minutes and blocks MATLAB while it runs; the
   window shows a progress dialog. Consider making it cancelable (checked between diameters in
   `pinhole.sweep`) and caching results for inputs already computed.
 - **Best-diameter table formatting.** The window's table pads values with zeros (168.6000);
   `uitable` has no number format for table data. If it matters, `pinhole.api.bestTable`
   could return the values as formatted text for display (backend formatting).
-- **Explorer size.** `Explorer.m` is about 580 lines; split it into one file per tab when the
-  v2 shape and scene work adds to it.
+- **Render sampling for large pinholes.** `renderScene` now warns when the pinhole is wider than
+  oiCompute's pupil grid at 400 nm (a gap that affected large circles too: at the default
+  16 degrees and 384-512 pixels, D above roughly 1 mm). Consider choosing the scene's pixel count
+  from D automatically instead of only warning.
 - **The web app, parked.** `feature/web-app` stays as it was left (unverified: the container
   license was never activated). Revisit it only if people without MATLAB need access.
 
@@ -578,12 +713,9 @@ L = 50 mm. Diameters in µm. Theory columns for the broadband rows use 555 nm. T
   optics, rather than the pixels, limits the sensor response.
 - **Vary L (optional).** Repeat the sweep at several L (e.g. 10, 50, 200 mm) to show the
   √(λL) scaling directly.
-- **Pinhole shapes from animal eyes.** Model non-circular pinholes: vertical slits (cats, snakes),
-  horizontal bars (goats, sheep), W- and U-shaped pupils (cuttlefish, octopus), crescent pupils
-  (rays), and multiple pinholes. `pinhole.createWvf` already accepts an `Aperture` mask that is
-  passed to `wvfCompute`, and `wvfAperture` makes polygons and rectangles. The radially averaged
-  MTF should be replaced or supplemented by orientation-resolved MTFs. Recheck the 180° PSF
-  rotation from ISETCam's phase sign convention.
+- **Pinhole shapes from animal eyes.** Built-in now: vertical slit, horizontal bar, crescent,
+  U, W, two pinholes (and a square). Still to do: compare the best sizes across shapes in one
+  figure, and relate each to the animal's eye (pupil dimensions from the literature).
 - **Report two `ISO12233` issues to ISETCam** (with the user's approval): the fixed 0.2 cyc/mm
   MTF50 grid, and the missing edge-angle frequency correction (see Rendering checks).
 - **Combined book figure.** If the FISE authors prefer one figure, merge the MTF50 curve and the
