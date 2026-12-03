@@ -15,21 +15,23 @@ xlabel(app.PsfAxes, 'x (\mum)'); ylabel(app.PsfAxes, 'y (\mum)');
 title(app.PsfAxes, 'PSF (peak = 1)');
 
 ax = app.MtfAxes;
-plot(ax, r.mtf.freq_cyc_per_mm, r.mtf.values, 'LineWidth', 1.5, ...
+h = plot(ax, r.mtf.freq_cyc_per_mm, r.mtf.values, 'LineWidth', 1.5, ...
     'DisplayName', 'Average over orientations');
 hold(ax, 'on');
-plot(ax, r.mtf.freq_cyc_per_mm, r.mtf.valuesX, '--', 'LineWidth', 1, ...
+h(2) = plot(ax, r.mtf.freq_cyc_per_mm, r.mtf.valuesX, '--', 'LineWidth', 1, ...
     'DisplayName', 'Along x (vertical lines)');
-plot(ax, r.mtf.freq_cyc_per_mm, r.mtf.valuesY, ':', 'LineWidth', 1.5, ...
+h(3) = plot(ax, r.mtf.freq_cyc_per_mm, r.mtf.valuesY, ':', 'LineWidth', 1.5, ...
     'DisplayName', 'Along y (horizontal lines)');
-yline(ax, 0.5, ':', 'HandleVisibility', 'off');
+% Reference lines keep visible handles, so the next plot clears them; the
+% legend names only the three curves.
+yline(ax, 0.5, ':');
 if isfinite(r.metrics.mtf50_cyc_per_mm)
-    xline(ax, r.metrics.mtf50_cyc_per_mm, '--', 'MTF50', 'HandleVisibility', 'off');
+    xline(ax, r.metrics.mtf50_cyc_per_mm, '--', 'MTF50');
 end
 hold(ax, 'off');
 xlabel(ax, 'Spatial frequency (cyc/mm)'); ylabel(ax, 'MTF');
 title(ax, 'MTF');
-legend(ax, 'Location', 'northeast'); grid(ax, 'on');
+legend(ax, h, 'Location', 'northeast'); grid(ax, 'on');
 
 s = r.shape;
 ax = app.ShapeAxes;

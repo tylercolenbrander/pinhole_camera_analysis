@@ -1,7 +1,8 @@
 %% s_explorerScreenshots  Screenshots of the Pinhole Explorer for the README
 %
 % Opens the Pinhole Explorer, runs each panel with its default inputs (and a
-% short sweep), and saves one PNG per tab in figures/explorer-*.png.  Run it
+% short sweep), and saves one PNG per tab in figures/explorer-*.png, plus
+% explorer-shape.png (the first tab for the vertical slit).  Run it
 % with `make screenshots`; it opens a window on the desktop for about a
 % minute.  The pictures are for people; nothing is checked here (the tests
 % in tests/test_app.m do that).
@@ -32,3 +33,14 @@ for k = 1:numel(tabs)
     exportapp(app.Figure, file);
     fprintf('Saved %s\n', file);
 end
+
+% The first tab again, for a non-circular pinhole (the vertical slit)
+app.ShapeDrop.Value = "slit-vertical";
+app.DiameterField.Value = 400;
+app.computePsf();
+app.Tabs.SelectedTab = tabs(1);
+drawnow;
+pause(1);
+file = fullfile(outDir, "explorer-shape.png");
+exportapp(app.Figure, file);
+fprintf('Saved %s\n', file);

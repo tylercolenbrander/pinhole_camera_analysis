@@ -58,6 +58,17 @@ classdef test_app < matlab.unittest.TestCase
             tc.verifySubstring(string(a.MetricsText.Value{8}), sprintf("%.4g", expected.shape.openArea_um2));
         end
 
+        function recomputingLeavesNoStaleLines(tc)
+            % A second Compute replaces every line, hidden ones included.
+            a = tc.App;
+            a.computePsf();
+            a.DiameterField.Value = 400;
+            a.computePsf();
+            lines = findall(a.MtfAxes, 'Type', 'constantline');
+            tc.verifyNumElements(lines, 2);              % MTF = 0.5 and this MTF50
+            tc.verifyNumElements(findall(a.MtfAxes, 'Type', 'line'), 3);
+        end
+
         function shapeWithoutAFileExplains(tc)
             a = tc.App;
             a.ShapeDrop.Value = "mask-file";
