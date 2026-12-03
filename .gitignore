@@ -8,3 +8,15 @@ results/*.mat
 # MATLAB autosave / editor files
 *.asv
 *.m~
+
+# Third-party code fetched by `make deps` (ISETCam at the pinned commit)
+deps/
+
+# Secrets and local settings
+.env
+
+# Leftovers from the web app on feature/web-app
+.pytest_cache/
+.ruff_cache/
+.matlab-home/
+__pycache__/
