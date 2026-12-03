@@ -19,17 +19,21 @@ function res = sweep(D, L, dObj, opts)
 %     MonoWaves - Wavelengths reported individually (nm). Default [450 550 650].
 %     Sources   - Broadband spectra for pinhole.broadbandPSF. Default
 %                 {'EE','tungsten'}; {} skips the broadband calculation.
-%     Shape     - Pinhole shape, passed to pinhole.createWvf ("circle")
+%     Shape     - Pinhole shape, one of pinhole.aperture("list") ("circle").
+%                 D is the diameter of the circle enclosing the shape.
+%     ShapeFile - The image for Shape "mask-file"
 %     NPixels, PupilSamples - Passed to pinhole.createWvf
 %     Verbose   - Print progress (true)
 %
 %   Output struct res
-%     .D, .L, .dObj, .monoWaves, .sources        - the inputs
+%     .D, .L, .dObj, .monoWaves, .sources, .shape - the inputs
+%     .shapeFile, .openFraction                  - the mask file ("" for a
+%                                                  built-in shape), open area / D^2
 %     .mono.<metric>(iD, iObj, iWave)            - monochromatic metrics
 %     .broad.<metric>(iD, iObj, iSource)         - broadband metrics
 %     .best.mono.<metric>(iObj, iWave)           - best diameter (m)
 %     .best.broad.<metric>(iObj, iSource)        - best diameter (m)
-%   <metric> is one of mtf50, ee50, peakGain, axialGain.  The best
+%   <metric> is one of mtf50, mtf50x, mtf50y, ee50, peakGain, axialGain.  The best
 %   diameters are computed by pinhole.findBest.
 %
 %   See also pinhole.createWvf, pinhole.psfMetrics, pinhole.findBest.
@@ -44,6 +48,7 @@ arguments
     opts.NPixels      (1,1) double = 1024
     opts.PupilSamples (1,1) double = 128
     opts.Shape     (1,1) string = "circle"
+    opts.ShapeFile (1,1) string = ""
     opts.Verbose   (1,1) logical = true
 end
 
@@ -51,7 +56,8 @@ if ~all(ismember(opts.MonoWaves, opts.Waves))
     error('pinhole:sweep:monoWaves', 'MonoWaves must be a subset of Waves.');
 end
 
-metrics = ["mtf50", "ee50", "peakGain", "axialGain"];
+metrics = ["mtf50", "mtf50x", "mtf50y", "ee50", "peakGain", "axialGain"];
+ap = pinhole.aperture(opts.Shape, File=opts.ShapeFile);   % read a mask file once
 
 nD = numel(D); nO = numel(dObj);
 nW = numel(opts.MonoWaves); nS = numel(opts.Sources);
@@ -64,10 +70,11 @@ tStart = tic;
 for iO = 1:nO
     for iD = 1:nD
         [wvf, info] = pinhole.createWvf(D(iD), L, dObj(iO), opts.Waves, ...
-            NPixels=opts.NPixels, PupilSamples=opts.PupilSamples, Shape=opts.Shape);
+            NPixels=opts.NPixels, PupilSamples=opts.PupilSamples, Aperture=ap);
+        area = {'OpenArea', info.openArea};
 
         for iW = 1:nW
-            m = pinhole.psfMetrics(wvfGet(wvf, 'psf', opts.MonoWaves(iW)), info.dx, D(iD));
+            m = pinhole.psfMetrics(wvfGet(wvf, 'psf', opts.MonoWaves(iW)), info.dx, D(iD), area{:});
             for k = 1:numel(metrics)
                 res.mono.(metrics(k))(iD, iO, iW) = m.(metrics(k));
             end
@@ -75,7 +82,7 @@ for iO = 1:nO
 
         for iS = 1:nS
             psf = pinhole.broadbandPSF(wvf, opts.Sources{iS});
-            m = pinhole.psfMetrics(psf, info.dx, D(iD));
+            m = pinhole.psfMetrics(psf, info.dx, D(iD), area{:});
             for k = 1:numel(metrics)
                 res.broad.(metrics(k))(iD, iO, iS) = m.(metrics(k));
             end
@@ -90,5 +97,6 @@ res.D = D; res.L = L; res.dObj = dObj;
 res.waves = opts.Waves; res.monoWaves = opts.MonoWaves; res.sources = opts.Sources;
 res.metrics = metrics;
 res.npixels = opts.NPixels; res.pupilSamples = opts.PupilSamples; res.shape = opts.Shape;
+res.shapeFile = opts.ShapeFile; res.openFraction = ap.openFraction;
 res = pinhole.findBest(res);
 end

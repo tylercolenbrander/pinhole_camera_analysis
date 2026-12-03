@@ -10,7 +10,7 @@ function res = findBest(res)
 %   recomputing any PSFs.
 %
 %   Rules (see pinhole.bestDiameter)
-%     mtf50               - 'max'
+%     mtf50, mtf50x, mtf50y - 'max'
 %     ee50                - 'min'
 %     peakGain, axialGain - 'firstmax'.  The on-axis gain has equal-height
 %                           maxima at 1, 3, 5, ... open Fresnel zones;
@@ -22,9 +22,10 @@ arguments
     res (1,1) struct
 end
 
-rule = struct('mtf50', "max", 'ee50', "min", 'peakGain', "firstmax", ...
-    'axialGain', "firstmax");
-metrics = string(fieldnames(rule))';
+rule = struct('mtf50', "max", 'mtf50x', "max", 'mtf50y', "max", 'ee50', "min", ...
+    'peakGain', "firstmax", 'axialGain', "firstmax");
+% Results saved before a metric existed (e.g. mtf50x) skip that metric.
+metrics = intersect(string(fieldnames(rule))', string(fieldnames(res.mono))', 'stable');
 
 [~, nO, nW] = size(res.mono.mtf50);
 nS = size(res.broad.mtf50, 3);
