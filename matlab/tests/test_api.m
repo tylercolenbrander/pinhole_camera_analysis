@@ -1,0 +1,228 @@
+function tests = test_api
+%TEST_API Tests for pinhole.api, the backend boundary the app calls.
+%
+%   Run with:  make test TEST_NAME='test_api/*'
+%
+%   Each pinhole.api function takes display units and returns display
+%   units, with the unit in every name.  The expected values here are
+%   computed in the test from closed forms, in display units, so a wrong
+%   unit conversion in pinhole.api fails a test, as does a wrong result.
+tests = functiontests(localfunctions);
+end
+
+function setupOnce(tc)
+tc.TestData.L_mm   = 50;
+tc.TestData.lambda = 550e-9;          % m, for the closed forms below
+end
+
+%% init and limits
+
+function testInitReportsChoicesAndLimits(tc)
+info = pinhole.api.init();
+tc.verifyEqual(info.shapes, pinhole.aperture("list"));
+tc.verifyEqual(info.scenes, pinhole.makeScene("list"));
+tc.verifyEqual(info.limits.Diameter_um, [5 5000]);
+tc.verifyEqual(info.limits.Sources, ["mono" "EE" "tungsten" "D65"]);
+tc.verifyEqual(info.matlabRelease, "R" + string(version('-release')));
+end
+
+%% psfCase
+
+function testPsfCaseTheoryInDisplayUnits(tc)
+L = tc.TestData.L_mm * 1e-3; lambda = tc.TestData.lambda;
+out = pinhole.api.psfCase(Diameter_um=229);
+t = out.theory;
+tc.verifyEqual(t.crossover_um,      sqrt(2.44*lambda*L) * 1e6, 'RelTol', 1e-9);
+tc.verifyEqual(t.rayleigh_um,       1.9*sqrt(lambda*L) * 1e6,  'RelTol', 1e-9);
+tc.verifyEqual(t.oneFresnelZone_um, 2*sqrt(lambda*L) * 1e6,    'RelTol', 1e-9);
+tc.verifyEqual(t.geometricBlur_um,  229, 'RelTol', 1e-9);          % object at infinity
+tc.verifyEqual(t.airyDiameter_um,   2.44*lambda*L/229e-6 * 1e6, 'RelTol', 1e-9);
+tc.verifyEqual(t.effectiveDistance_mm, 50, 'RelTol', 1e-12);
+tc.verifyEqual(t.wavelength_nm, 550);
+tc.verifyEqual(out.wavelengths_nm, 550);
+end
+
+function testPsfCaseAiryEE50InMicrons(tc)
+% D = 30 um: Airy pattern; EE50 diameter = 2*v50*lambda*L/(pi*D).
+L = tc.TestData.L_mm * 1e-3; lambda = tc.TestData.lambda; D = 30e-6;
+v50 = fzero(@(v) 0.5 - besselj(0,v)^2 - besselj(1,v)^2, 1.6);
+out = pinhole.api.psfCase(Diameter_um=30);
+tc.verifyEqual(out.metrics.ee50_um, 2*v50*lambda*L/(pi*D) * 1e6, 'RelTol', 0.03);
+end
+
+function testPsfCaseMatchesPackage(tc)
+% Same numbers as calling the package directly (SI), converted for display.
+out = pinhole.api.psfCase(Diameter_um=229);
+[wvf, info] = pinhole.createWvf(229e-6, 0.05, Inf, 550);
+m = pinhole.psfMetrics(wvfGet(wvf, 'psf'), info.dx, 229e-6);
+tc.verifyEqual(out.metrics.mtf50_cyc_per_mm, m.mtf50,       'RelTol', 1e-12);
+tc.verifyEqual(out.metrics.ee50_um,          m.ee50 * 1e6,  'RelTol', 1e-12);
+tc.verifyEqual(out.metrics.peakNorm_per_mm2, m.peakNorm * 1e-6, 'RelTol', 1e-12);
+tc.verifyEqual(out.sampling.dx_um,           info.dx * 1e6, 'RelTol', 1e-12);
+end
+
+function testPsfCaseDisplayAxes(tc)
+% PSF image: peak 1, square, centered axis in um spanning about +/-1.5x the
+% larger blur; MTF up to 1.2x the diffraction cutoff D/(lambda L) in cyc/mm.
+L = tc.TestData.L_mm * 1e-3; lambda = tc.TestData.lambda;
+out = pinhole.api.psfCase(Diameter_um=229);
+tc.verifyEqual(max(out.psf.image(:)), 1, 'AbsTol', 1e-12);
+tc.verifyEqual(numel(out.psf.x_um), size(out.psf.image, 1));
+tc.verifyEqual(size(out.psf.image, 1), size(out.psf.image, 2));
+half = 1.5 * max(out.theory.geometricBlur_um, out.theory.airyDiameter_um);
+tc.verifyEqual(max(out.psf.x_um), half, 'RelTol', 0.05);
+tc.verifyEqual(min(out.psf.x_um), -max(out.psf.x_um), 'AbsTol', 1e-9);
+cutoff = 229e-6 / (lambda * L) * 1e-3;
+tc.verifyLessThanOrEqual(max(out.mtf.freq_cyc_per_mm), 1.2 * cutoff);
+tc.verifyGreaterThan(max(out.mtf.freq_cyc_per_mm), 1.1 * cutoff);
+end
+
+function testPsfCaseRejectsBadInput(tc)
+tc.verifyError(@() pinhole.api.psfCase(Diameter_um=2), 'pinhole:api:outOfRange');
+tc.verifyError(@() pinhole.api.psfCase(Diameter_um=229, ObjectDistance_m=0.001), ...
+    'pinhole:api:outOfRange');
+tc.verifyError(@() pinhole.api.psfCase(Diameter_um=229, Wavelength_nm=900), ...
+    'pinhole:api:outOfRange');
+tc.verifyError(@() pinhole.api.psfCase(Diameter_um=229, Source="laser"), ...
+    'pinhole:api:invalidChoice');
+tc.verifyError(@() pinhole.api.psfCase(Diameter_um=229, NPixels=300), ...
+    'pinhole:api:invalidChoice');
+tc.verifyError(@() pinhole.api.psfCase(Diameter_um=229, Source="EE", NPixels=2048), ...
+    'pinhole:api:invalidInput');
+end
+
+%% sweepCase
+
+function testSweepCaseFindsHeadlineDiameter(tc)
+% Published result (WORKLOG): best MTF50 diameter 229.1 um at L = 50 mm,
+% 550 nm, object at infinity.
+L = tc.TestData.L_mm * 1e-3; lambda = tc.TestData.lambda;
+out = pinhole.api.sweepCase(DiameterMin_um=150, DiameterMax_um=350, NDiameters=11);
+tc.verifyEqual(out.diameters_um([1 end]), [150 350], 'RelTol', 1e-12);
+ratios = out.diameters_um(2:end) ./ out.diameters_um(1:end-1);
+tc.verifyEqual(ratios, repmat(ratios(1), size(ratios)), 'RelTol', 1e-9);   % log-spaced
+tc.verifyEqual(out.best.mtf50_um, 229.1, 'RelTol', 0.03);
+tc.verifyEqual(out.crossover_um, sqrt(2.44*lambda*L) * 1e6, 'RelTol', 1e-9);
+tc.verifyEqual(out.oneFresnelZone_um, 2*sqrt(lambda*L) * 1e6, 'RelTol', 1e-9);
+tc.verifyEqual(out.theoryWavelength_nm, 550);
+tc.verifySize(out.mtf50_cyc_per_mm, [1 11]);
+tc.verifySize(out.ee50_um, [1 11]);
+end
+
+function testSweepCaseRejectsBadRange(tc)
+tc.verifyError(@() pinhole.api.sweepCase(DiameterMin_um=300, DiameterMax_um=310), ...
+    'pinhole:api:invalidInput');
+tc.verifyError(@() pinhole.api.sweepCase(Source="EE", NDiameters=31), ...
+    'pinhole:api:invalidInput');
+end
+
+%% theoryCurves
+
+function testTheoryCurvesInDisplayUnits(tc)
+L = tc.TestData.L_mm * 1e-3; dObj = 1;
+out = pinhole.api.theoryCurves(DiameterMin_um=20, DiameterMax_um=2000, NPoints=50, ...
+    ObjectDistance_m=dObj, Source="EE");
+lambda = 555e-9;                                    % broadband theory wavelength
+D = out.diameters_um * 1e-6;
+tc.verifyEqual(out.theoryWavelength_nm, 555);
+tc.verifyEqual(out.diameters_um([1 end]), [20 2000], 'RelTol', 1e-12);
+tc.verifyEqual(out.geometricBlur_um, D*(1 + L/dObj) * 1e6, 'RelTol', 1e-9);
+tc.verifyEqual(out.airyDiameter_um, 2.44*lambda*L ./ D * 1e6, 'RelTol', 1e-9);
+tc.verifyEqual(out.effectiveDistance_mm, 1/(1/L + 1/dObj) * 1e3, 'RelTol', 1e-12);
+tc.verifyEqual(out.crossover_um, sqrt(2.44*lambda*L/(1 + L/dObj)) * 1e6, 'RelTol', 1e-9);
+end
+
+%% renderCase
+
+function testRenderCaseGeometryAndEdgeCheck(tc)
+% Image width on the film is 2 L tan(fov/2); scene width 2 dObj tan(fov/2).
+% Slanted-edge MTF50 agrees with the PSF MTF50 to within 5% (WORKLOG).
+out = pinhole.api.renderCase(Scene="slanted-edge", FieldOfView_deg=16, ...
+    Diameter_um=225, ObjectDistance_m=1);
+tc.verifyEqual(out.imageWidth_mm, 2*50*tand(8), 'RelTol', 0.02);
+tc.verifyEqual(out.sceneWidth_m, 2*1*tand(8), 'RelTol', 1e-12);
+tc.verifyEqual(out.imageX_mm, [-1 1] * out.imageWidth_mm/2, 'RelTol', 1e-12);
+tc.verifyClass(out.image, 'uint8');
+tc.verifyEqual(size(out.image, 3), 3);
+tc.verifyEqual(out.edgeMTF50_cyc_per_mm, out.psfMTF50_cyc_per_mm, 'RelTol', 0.05);
+tc.verifyTrue(isa(out.oi, 'struct') && strcmp(out.oi.type, 'opticalimage'));
+end
+
+function testRenderCaseAtInfinity(tc)
+out = pinhole.api.renderCase(Scene="star-pattern", Diameter_um=229);
+tc.verifyEqual(out.sceneWidth_m, Inf);
+tc.verifyTrue(isnan(out.edgeMTF50_cyc_per_mm));
+tc.verifyError(@() pinhole.api.renderCase(Scene="moon"), 'pinhole:api:invalidChoice');
+end
+
+function testRenderCaseImageFile(tc)
+% A user's image: shrunk to the chosen number of rows, with the same
+% geometry as the built-in scenes (degrees in, mm and m out).
+file = fullfile(isetRootPath, 'data', 'images', 'rgb', 'zebra.jpg');
+out = pinhole.api.renderCase(Scene="image-file", ImageFile=file, ImageRows=256, ...
+    FieldOfView_deg=16, Diameter_um=229, ObjectDistance_m=1);
+tc.verifyEqual(size(out.sceneImage, 1), 256);
+tc.verifyEqual(size(out.sceneImage, 3), 3);
+tc.verifyEqual(out.sceneWidth_m, 2*1*tand(8), 'RelTol', 1e-12);
+tc.verifyEqual(out.imageWidth_mm, 2*50*tand(8), 'RelTol', 0.02);
+tc.verifySubstring(out.description, "zebra.jpg");
+tc.verifyTrue(isnan(out.edgeMTF50_cyc_per_mm));
+end
+
+function testRenderCaseRejectsBadImageFiles(tc)
+folder = scratchFolder(tc);
+heic = fullfile(folder, 'photo.heic');
+writeBytes(heic, 'not really a HEIC file');
+fake = fullfile(folder, 'notes.png');
+writeBytes(fake, 'plain text, not a PNG');
+cmyk = fullfile(folder, 'print.tif');
+writeCmykTiff(cmyk);
+
+render = @(varargin) pinhole.api.renderCase("Scene", "image-file", varargin{:});
+tc.verifyError(@() render(), 'pinhole:api:invalidInput');
+tc.verifyError(@() render(ImageFile=fullfile(folder, 'missing.jpg')), 'pinhole:api:fileNotFound');
+tc.verifyError(@() render(ImageFile=heic), 'pinhole:api:unsupportedFile');
+tc.verifyError(@() render(ImageFile=cmyk), 'pinhole:api:unsupportedFile');
+tc.verifyError(@() render(ImageFile=fake), 'pinhole:api:unreadableImage');
+tc.verifyError(@() render(ImageRows=300), 'pinhole:api:invalidChoice');
+for file = [string(heic) string(fake)]
+    try
+        render(ImageFile=file);
+        tc.verifyFail("Expected an error for " + file);
+    catch err
+        tc.verifySubstring(err.message, "JPEG or PNG");
+    end
+end
+end
+
+%% bestTable
+
+function testBestTableHasPublishedHeadline(tc)
+T = pinhole.api.bestTable();
+row = T(T.dObj_m == Inf & T.spectrum == "550 nm", :);
+tc.verifyEqual(height(row), 1);
+tc.verifyEqual(row.bestMTF50_um, 229.1);
+tc.verifyEqual(row.rayleigh_um, 315.1);
+end
+
+%% Helpers
+
+function writeBytes(file, text)
+%WRITEBYTES Write text to a file (for files that only pretend to be images).
+fid = fopen(file, 'w');
+closer = onCleanup(@() fclose(fid));
+fwrite(fid, text);
+end
+
+function writeCmykTiff(file)
+%WRITECMYKTIFF A small CMYK (print) TIFF, which imwrite cannot write.
+t = Tiff(file, 'w');
+closer = onCleanup(@() close(t));
+tags = struct('ImageLength', 8, 'ImageWidth', 8, ...
+    'Photometric', Tiff.Photometric.Separated, 'InkSet', Tiff.InkSet.CMYK, ...
+    'SamplesPerPixel', 4, 'BitsPerSample', 8, ...
+    'PlanarConfiguration', Tiff.PlanarConfiguration.Chunky, ...
+    'Compression', Tiff.Compression.None);
+t.setTag(tags);
+t.write(zeros(8, 8, 4, 'uint8'));
+end

@@ -97,6 +97,38 @@ tc.verifyEqual(m1.mtf50, m2.mtf50, 'RelTol', 0.02);
 tc.verifyEqual(m1.ee50,  m2.ee50,  'RelTol', 0.02);
 end
 
+%% Extension points
+
+function testCircleShapeIsDefaultPupil(tc)
+% Shape="circle" must reproduce the original (no aperture mask) result.
+L = tc.TestData.L; D = 0.25e-3;
+w1 = pinhole.createWvf(D, L, 1, 550);
+w2 = pinhole.createWvf(D, L, 1, 550, Shape="circle");
+tc.verifyEqual(wvfGet(w2, 'psf'), wvfGet(w1, 'psf'));
+tc.verifyError(@() pinhole.aperture("triangle"), 'pinhole:aperture:unknownShape');
+tc.verifyError(@() pinhole.makeScene("nope", 10), 'pinhole:makeScene:unknownScene');
+end
+
+function testImageFileSceneGrayAndIndexed(tc)
+% A grayscale PNG keeps its aspect ratio at the requested rows; an
+% indexed GIF is read through its color map (red stays red).
+folder = scratchFolder(tc);
+grayFile = fullfile(folder, 'ramp.png');
+imwrite(uint8(repmat(0:255, 64, 1)), grayFile);                 % 64 x 256
+[scene, info] = pinhole.makeScene("image-file", 10, ImageFile=grayFile, Rows=128);
+tc.verifyEqual(sceneGet(scene, 'rows'), 128);
+tc.verifyEqual(sceneGet(scene, 'cols'), 512);
+tc.verifyEqual(sceneGet(scene, 'fov'), 10, 'RelTol', 1e-9);
+tc.verifySubstring(string(info.description), "ramp.png");
+
+gifFile = fullfile(folder, 'stripes.gif');
+imwrite(uint8(kron(0:3, ones(32, 16))), [0 0 0; 1 0 0; 0 1 0; 0 0 1], gifFile);
+scene = pinhole.makeScene("image-file", 10, ImageFile=gifFile, Rows=128);
+rgb = sceneGet(scene, 'rgb');
+tc.verifyGreaterThan(max(rgb(:, :, 1) - rgb(:, :, 2), [], 'all'), 0.3);
+tc.verifyError(@() pinhole.makeScene("image-file", 10), 'pinhole:makeScene:imageFile');
+end
+
 %% Metrics helpers
 
 function testBestDiameterParabola(tc)

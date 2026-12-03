@@ -19,6 +19,7 @@ function res = sweep(D, L, dObj, opts)
 %     MonoWaves - Wavelengths reported individually (nm). Default [450 550 650].
 %     Sources   - Broadband spectra for pinhole.broadbandPSF. Default
 %                 {'EE','tungsten'}; {} skips the broadband calculation.
+%     Shape     - Pinhole shape, passed to pinhole.createWvf ("circle")
 %     NPixels, PupilSamples - Passed to pinhole.createWvf
 %     Verbose   - Print progress (true)
 %
@@ -42,6 +43,7 @@ arguments
     opts.Sources   cell = {'EE', 'tungsten'}
     opts.NPixels      (1,1) double = 1024
     opts.PupilSamples (1,1) double = 128
+    opts.Shape     (1,1) string = "circle"
     opts.Verbose   (1,1) logical = true
 end
 
@@ -62,7 +64,7 @@ tStart = tic;
 for iO = 1:nO
     for iD = 1:nD
         [wvf, info] = pinhole.createWvf(D(iD), L, dObj(iO), opts.Waves, ...
-            NPixels=opts.NPixels, PupilSamples=opts.PupilSamples);
+            NPixels=opts.NPixels, PupilSamples=opts.PupilSamples, Shape=opts.Shape);
 
         for iW = 1:nW
             m = pinhole.psfMetrics(wvfGet(wvf, 'psf', opts.MonoWaves(iW)), info.dx, D(iD));
@@ -87,6 +89,6 @@ end
 res.D = D; res.L = L; res.dObj = dObj;
 res.waves = opts.Waves; res.monoWaves = opts.MonoWaves; res.sources = opts.Sources;
 res.metrics = metrics;
-res.npixels = opts.NPixels; res.pupilSamples = opts.PupilSamples;
+res.npixels = opts.NPixels; res.pupilSamples = opts.PupilSamples; res.shape = opts.Shape;
 res = pinhole.findBest(res);
 end

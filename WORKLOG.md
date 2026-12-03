@@ -155,6 +155,327 @@ broadband PSF.
 - **Tutorial** `fise_pinholeBestSize` runs a reduced single-wavelength sweep (25 diameters,
   3 distances) in about 1 minute, and agrees with the full sweep (228 vs 229 µm at ∞).
 
+## 2026-12-01/02: Web app for teammates (branch `feature/web-app`)
+
+*Superseded on 2026-12-02 by the MATLAB desktop app (next section). The web app is kept,
+unmerged, on `feature/web-app`; this entry records what was built there.*
+
+**Planning.** The user asked whether a web frontend could use the existing MATLAB code as its
+backend, following the container standards in the new AGENTS.md and ARCHITECTURE.md. Three
+options were weighed (decision record: `docs/0001-matlab-backend.md`): (A) full MATLAB in the
+container, called from FastAPI through the MATLAB Engine for Python; (B) MATLAB Compiler plus the
+free MATLAB Runtime; (C) a NumPy port. The user chose A: every teammate has a Stanford MATLAB
+license, and the user does not have MATLAB Compiler. The user's answers:
+- Licensing: Stanford license, no network license server or VPN.
+- `make` is installed (it turned out to be GNU Make 3.81 from GnuWin32).
+- v1 scope: one case with every parameter adjustable (diameter, L, object distance,
+  wavelength or broadband light, shape, sampling), showing the PSF, metrics, theory curves, scene
+  rendering and a small sweep. Code to be modular so pinhole shape and scene can be changed in v2.
+- The MATLAB code may move into `matlab/`.
+- Also asked: add given `.gitignore` entries; list what users must install in the README; a test
+  procedure the user can run independently of the app and of this session; open items for
+  testing/validation and for a later critical review; record this session in the worklog.
+
+**Actions**
+- Adopted the new AGENTS.md (container standards) and wrote ARCHITECTURE.md to describe what
+  was built. Added the requested `.gitignore` lines, plus `license/*`, Python caches.
+- Added `.gitattributes` forcing LF endings: this Windows checkout converts to CRLF, which
+  breaks files mounted into a Linux container. (A repository file, not a git config change.)
+- Moved the MATLAB code with `git mv` into `matlab/` (`+pinhole/`, `tests/`, the scripts,
+  `startup_pinhole.m`). `figures/` and `results/` stay at the root; the scripts and
+  `saveFigure` now resolve the repository root one level up.
+- `startup_pinhole` finds ISETCam from `ISETCAM_DIR` (set in the container) or the sibling
+  folder; ISETFise became optional because no `+pinhole` function uses it.
+- MATLAB extension points: `pinhole.aperture` (shape registry; v1 "circle" returns `[]`, i.e.
+  ISETCam's own circular pupil, so results are unchanged) and `pinhole.makeScene` (scene
+  registry: slanted-edge, zebra, star-pattern). `createWvf` and `sweep` take `Shape=`.
+  `renderScene` takes `Shape=` (circle only, because `oiCompute` rebuilds the pupil from the
+  f-number) and now also returns its sampling warnings. `pinhole.edgeMTF50` was extracted from
+  `s_pinholeRender`, which now uses it and `makeScene` (same numbers, one implementation).
+- MATLAB API layer `pinhole.api.*` (`init`, `light`, `psfCase`, `sweepCase`, `theoryCurves`,
+  `renderCase`): SI units in, plain structs out. Broadband light uses 400:25:700 nm and theory
+  values at 555 nm, as in the results table.
+- Two MATLAB tests added: `Shape="circle"` reproduces the default pupil exactly; `psfCase`
+  returns the same metrics as calling the package directly. `runPinholeTests` summarizes
+  `runtests` for the engine.
+- Container (`docker/`): five stages (uv tools, Node tools, frontend, ISETCam at commit
+  `111564f`, app). The app stage is `mathworks/matlab-deps:r2026b` with MATLAB + Image
+  Processing Toolbox installed by `mpm`, Python 3.14 via uv, dependencies from `uv.lock`, the
+  MATLAB Engine for Python from MATLAB's own `extern/engines/python` (R2026b supports Python
+  3.10-3.14), Plotly from `package-lock.json`. The container runs as a user named `matlab` with
+  the host's IDs and a fixed MAC address, so an individual license file can be activated for it.
+- Makefile with the standard targets plus `license-check` and `reference`; compatible with
+  GNU Make 3.81 and Git Bash (`MSYS_NO_PATHCONV`).
+- Backend (`src/app/`): `models.py` (validated inputs, units in field names, NaN/Inf sent as
+  `null`), `engine.py` (one shared MATLAB session started in the background, calls serialized,
+  only `pinhole.api.*` callable), `pipeline.py` (one entry point per endpoint), `api.py`
+  (routes; every error is one plain message). Page (`src/web/`): parameter panel; PSF/MTF;
+  theory curves; sweep; rendering; precomputed table. It draws only and clears a panel when
+  that panel shows an error.
+- Tests (`tests/`): pure tests (models, engine helpers, routes with a fake session, the CSV
+  table) and MATLAB tests that compare each pipeline with independent values: Airy EE50 (Bessel
+  functions computed in the test from their integral), geometric shadow, the exact Fresnel
+  on-axis gain, closed-form theory, the published best diameters (229.1 µm MTF50, 253.7 µm
+  EE50, one Fresnel zone), the slanted-edge vs PSF MTF50, image width 2L·tan(fov/2), and the
+  MATLAB unit tests. `tests/smoke.py` checks a real `/api/psf` result.
+- Independent validation: `docs/validation-procedure.md` (five levels and a results sheet) and
+  `validation/pinholeReference.m`, base MATLAB only: PSF by direct 1-D Fresnel–Hankel
+  integration, MTF from the exact autocorrelation of the defocused circular pupil (reduced to a
+  1-D integral), best diameters by `fminbnd`. It shares no code or numerical method with the app.
+- README: what to install, license steps (`license/README.md`), quick start, commands.
+
+**Decisions**
+- Python never computes physics; unit conversion for display happens in `pipeline.py`
+  (backend), never on the page.
+- Input limits (API boundary): D 5–5000 µm, L 1–1000 mm, object 0.02 m–1e6 m or ∞, wavelength
+  380–780 nm, grid 256–2048, 32–512 samples across the pinhole. Broadband runs are limited to a
+  1024 grid (13 wavelengths in memory) and 21 sweep diameters (each is 13× slower).
+- One MATLAB session for the app, so one long sweep blocks other requests (acceptable for v1;
+  see open items).
+- `results/bestDiameters.csv` is served as the precomputed table; the 9-minute full sweep stays
+  a MATLAB script.
+- The PSF display image is box-averaged to about 201 samples and cropped to ±1.5× the blur;
+  metrics are always computed on the full-resolution PSF.
+
+**Verification so far**
+- `make lock`, `make build` and `make lint` succeed. 27 tests that need no MATLAB pass
+  (`make test PYTEST_ARGS='-m "not matlab"'`). The best-table pipeline test was seen failing
+  (stub raising `NotImplementedError`) before it passed.
+- In the container: MATLAB R2026b starts and stops at the license check ("Unable to find a
+  license"), login name is `matlab`, MAC is `02:42:ac:11:00:42`, `import matlab.engine` works.
+  `make smoke` brings the app up, and `/api/health` reports the license error as one plain
+  message.
+- **Not yet verified** (needs the container license): every MATLAB test, `make smoke`,
+  `make verify`, the page in a browser, `make reference`, and whether the Image Processing
+  Toolbox is the only toolbox ISETCam needs on these code paths. The MATLAB pipeline tests have
+  not yet been seen failing before passing.
+- One host slip: a stray `python3` call (to probe for Python) hung on the Windows Store stub
+  and was stopped; nothing was installed or written.
+
+## 2026-12-02: From the web app to a MATLAB desktop app (branch `feature/matlab-app`)
+
+**Question.** The user noticed that ISETCam and ISETFise build interactive windows inside
+MATLAB, and asked whether that could replace the web app and its container.
+
+**Options presented.**
+1. A `uifigure` window written as plain MATLAB code, calling `pinhole.api.*` directly.
+2. A Live Script with interactive controls.
+3. ISETCam's own viewers (`sceneWindow`, `oiWindow`), as an addition to either.
+
+Trade-off given: every teammate already has MATLAB, so the container, its second license
+activation (fixed MAC address), the one-minute startup, and the whole Python/FastAPI/Plotly
+layer can go. The cost is that a window is harder to test headlessly than an HTTP API.
+
+**The user's decisions**
+- Option 1. Written as code, not in App Designer, because `.mlapp` files are binary and git
+  cannot diff them.
+- Tests run on the host's MATLAB through the Makefile; no container.
+- Keep `feature/web-app` as it is. Its uncommitted, unfinished work (a `matlab-login` target
+  and related compose/engine changes) was discarded by the user.
+- **All conversion and calculation stays in the backend.** My first draft put display-unit
+  conversion in a small tested frontend helper (`pinhole.app.units`), to keep the
+  `pinhole.api` functions taking SI units as before. The user rejected this. Now the
+  `pinhole.api` functions take inputs in the units the window shows, with the unit in every
+  name (`Diameter_um`), convert to SI themselves, and return plot-ready, unit-named fields. The
+  window does no arithmetic at all.
+- Record every session in this worklog, and point the open items at the MATLAB app instead of
+  the web app.
+
+**Actions**
+- Drafted a new AGENTS.md and ARCHITECTURE.md for a host-MATLAB project (in the session
+  scratchpad, for the user to edit before they enter the repository). Main changes: the host
+  install rule names what is already installed (MATLAB R2026b, Image Processing Toolbox, Make,
+  Git) and also bans toolboxes and add-ons; no `savepath` or edits to `startup.m`/preferences;
+  `matlab` runs only in Makefile targets; MATLAB code never shells out; backend = `+pinhole`
+  and `+pinhole/+api`, frontend = `+pinhole/+app`; MATLAB quality rules (help blocks,
+  `arguments` blocks, error identifiers, `uialert`, `codeIssues`).
+- Recommended how to get ISETCam (accepted into the drafts, awaiting the user's approval): a
+  shallow checkout of the pinned commit `111564f` (the one the old Dockerfile used) into a
+  gitignored `deps/isetcam/` by `make deps`, with the pin in the Makefile. `ISETCAM_DIR` can
+  name another checkout, and `make matlab-check` warns when it is not at the pin. Rejected: a
+  git submodule (`git submodule init` writes git configuration, which the standards forbid;
+  every clone needs `--recurse-submodules`; full history by default), and relying on the
+  user's own clone (not reproducible on another machine).
+- Created `feature/matlab-app` from `main`. On `main` the MATLAB code is still at the
+  repository root; the newer version (in `matlab/`, with `aperture.m`, `makeScene.m`,
+  `edgeMTF50.m`, `+api/`, the MATLAB tests and `validation/`) exists only on
+  `feature/web-app`. The plan is to bring that tree over without any Docker or Python files.
+- Brought this worklog over from `feature/web-app`, so the web-app session stays on record.
+- Read-only checks on the host: MATLAB R2026b is on the `PATH` in both Git Bash and PowerShell
+  (`C:\Program Files\MATLAB\R2026b\bin\matlab.exe`). `../isetcam` is at exactly the pinned
+  commit with no local changes; `../isetfise` exists.
+
+**Plan approved** (with the AGENTS.md and ARCHITECTURE.md drafts), choosing option (a) for
+ISETCam: `make deps` into `deps/isetcam/`. Since `deps/` is found from `startup_pinhole`'s own
+location, MATLAB never reads `.env`; `ISETCAM_DIR` stays an optional override from the
+environment (the Makefile exports it from `.env`). The `../isetcam` and `../isetfise` fallbacks
+were removed; ISETFise is added only when `ISETFISE_DIR` is set.
+
+**Implementation, so far**
+- Brought the `matlab/` tree, `validation/`, `docs/validation-procedure.md`, `.gitattributes` and
+  decision record 0001 over from `feature/web-app`; removed the old root copies.
+- AGENTS.md and ARCHITECTURE.md from the drafts; `docs/0002-matlab-desktop-app.md`
+  (supersedes 0001); `.env.example` (`MATLAB`, `ISETCAM_DIR`, `ISETFISE_DIR`, all optional);
+  `.gitignore` adds `deps/` and `.env`.
+- Makefile for host MATLAB (help, app, verify, clean, test, test-gui, lint, figures, reference,
+  deps, matlab-check). Batch runs set `MATLAB_PREFDIR` to `.matlab_prefs/`. Helpers in
+  `matlab/tests/`: `runPinholeTests` (excludes or selects the `GUI` tag, throws on failure),
+  `runPinholeLint` (`codeIssues`), `pinholeEnvironmentCheck`.
+- Quoting finding: escaped double quotes (`\"`) inside `matlab -batch "..."` do not survive
+  the Windows MATLAB launcher ("String is not terminated properly"); the Makefile passes
+  MATLAB text in single quotes instead.
+- `make deps` fetched ISETCam `111564f` in 19 s (988 MB including its one-commit `.git`); run
+  again, it only confirms the pin. `make matlab-check`: R2026b, Image Processing Toolbox
+  licensed, ISETCam loads from `deps/isetcam`.
+- **First run of the MATLAB tests ever:** `make test` passed all 10 tests in `test_pinhole.m`
+  (they were never run in the web-app session, which lacked the container license). `make
+  test` exits non-zero on failure (checked with a test name that matches nothing). `make lint`
+  reports no issues (not yet checked that it catches a planted one).
+- Wrote `matlab/tests/test_api.m` (12 tests: display-unit outputs checked against closed forms
+  and published values, input rejection) and ran it against the old SI-struct API: all 12 fail,
+  as they should, before the API is rewritten.
+
+**Incident: four commits landed on local `main`.** Nine seconds after I created
+`feature/matlab-app`, the user switched the checkout to `main` from their own window; I did not
+re-check the branch before committing, so the first four commits of this session were made on
+local `main`. Nothing was pushed (`origin/main` unchanged). With the user's approval the
+branch labels were moved: `git branch -f feature/matlab-app main`, switch to it, then
+`git branch -f main origin/main`. No commit was lost and no published history changed. From
+now on every commit runs with a current-branch check in the same command.
+
+**Implementation, continued (2026-12-03)**
+- **`pinhole.api` in display units.** Every function takes name-value inputs named with their
+  unit (`Diameter_um`, `ImageDistance_mm`, `ObjectDistance_m`, …), validates them, converts to
+  SI, calls `+pinhole`, and returns unit-named, plot-ready fields (`ee50_um`, `psf.x_um`,
+  `imageX_mm`, …). All ranges and choices live in one private `limits.m`; `pinhole.api.init`
+  returns them so the window's controls use the same numbers. Errors carry
+  `pinhole:api:outOfRange`, `:invalidChoice` or `:invalidInput` and name the input and its
+  range. The Python pipeline's conversions and input limits moved here unchanged (same ranges
+  as the web app's `models.py`). New: `bestTable` (reads `results/bestDiameters.csv`),
+  `renderCase` returns image-plane axes and the ISETCam `oi` (for `oiWindow`).
+- `test_api.m`: all 12 failed against the old API, all pass against the new one. A planted
+  µm→mm bug in the crossover conversion failed 3 of them (then reverted).
+- **The Pinhole Explorer** (`matlab/+pinhole/+app/Explorer.m`, `matlab/pinholeExplorer.m`): a
+  `uifigure` written as code. Left panel: diameter, L, object at infinity / distance, light,
+  wavelength, shape, grid, samples across the pinhole, **Compute PSF and theory**. Tabs: PSF
+  and MTF (with metrics text), Theory, Sweep, Render (with *Open in oiWindow*), Best diameters.
+  Every callback passes control values unchanged to one `pinhole.api` call and plots the
+  returned fields unchanged; errors clear the panel and show a `uialert`.
+- MATLAB syntax finding: `Name=Value` arguments cannot be followed by a `{:}` cell expansion
+  in the same call; the window builds one argument cell instead.
+- **Finding: a hidden `uifigure` works under `matlab -batch` on Windows**, so `test_app.m`
+  (7 tests: every plot is exactly the `pinhole.api` result, controls use the backend's limits,
+  errors clear the panel) is part of `make verify`. A planted `/1000` in the MTF plot failed it
+  (then reverted). `test_app_gui.m` (3 tests, real typing and clicks, tag `GUI`) passes with
+  `make test-gui`, which also works from `-batch` but opens windows, so it is not in `verify`.
+- `make lint` reports no issues, and fails on a planted unused variable (probe file deleted).
+- **Looked at the window** (`make screenshots`, which saves `figures/explorer-*.png`; Windows,
+  MATLAB dark theme). Fixed what the pictures showed: `xline` labels do not render on log axes,
+  so the reference lines are named in legends; "Scene width at the object: Inf m" now reads
+  "Object at infinity"; the scene axes' toolbar covered its title. The defocus (needed by check
+  1.7 of the validation procedure) was added to the metrics text. Not fixed: the best-diameter
+  table pads numbers with zeros (`uitable` offers no format for table data).
+- Numbers seen in the window: MTF50 2.568 cyc/mm and EE50 150.4 µm at 229 µm (∞, 550 nm); an
+  11-diameter sweep finds best MTF50 228.6 µm (published 229.1); slanted-edge vs PSF MTF50
+  2.594 vs 2.544 cyc/mm (2%).
+- **`make reference` ran for the first time** (87 s): the self-check passes (numerical axial
+  gain = closed form in every row). Spot comparison with the published table: best MTF50
+  228.3/206.5/248.2/222.8/186.4 µm vs 229.1/206.2/247.9/223.0/186.5 (within 0.4%); best EE50
+  247.9 vs 253.7 µm at ∞, 550 nm (2.3%, inside the 3% tolerance); MTF50 at 229 µm 2.5709 vs
+  2.568 (0.1%). This is my spot check, not the user's run of the procedure.
+- Docs: README rewritten for the host-MATLAB setup (what to install, `make deps`, how to check
+  whether MATLAB is on the `PATH`, commands, screenshot); `docs/validation-procedure.md`
+  rewritten for the window (Level 5 now tests the window's own behavior, e.g. a second
+  `pinholeExplorer` reuses the window); ARCHITECTURE.md updated to what was built; help text
+  in `aperture.m`, `makeScene.m` and `validation/` no longer mentions `models.py` or the web app.
+- `make verify`: lint clean, 28 tests pass: `test_pinhole` 9 (its old struct-API test was
+  replaced by `test_api`), `test_api` 12, `test_app` 7. `make test-gui`: 3 pass.
+
+**Pushed.** At the user's request, added `make push` (pushes the current branch to `origin`;
+refuses `main` and a detached HEAD; no `-u`, so no upstream is written to git configuration)
+and pushed `feature/matlab-app` with it; no pull request opened. Slip: to confirm the push I
+ran `git fetch origin feature/matlab-app` directly instead of through a Makefile target
+(read-only, but against the rule that network commands run only in Makefile targets).
+
+**Not verified**
+- `make verify` from a fresh clone on another machine (only this one, with MATLAB already
+  installed); macOS or Linux at all (the Makefile and `startup_pinhole` are written for both).
+- The window in MATLAB's light theme, or at small screen sizes.
+- `oiWindow` from the *Open in oiWindow* button (it is enabled after a render, but no test
+  presses it: it opens an ISETCam window).
+- A broadband sweep in the window (only the API's validation of its limits is tested).
+- Whether the Image Processing Toolbox is the only toolbox needed on every code path (it is
+  the only one installed here besides MATLAB, and everything ran).
+- The full validation procedure, run by a person, with the results sheet filled in.
+
+## 2026-12-03: A scene on the first tab (declined); your own image; rerunning the analysis
+
+**Scene on the first tab: declined.** The user asked for a scene beside the PSF and MTF on
+the first tab. I planned it (one more `renderCase` call per Compute, 2–6 s longer). The user
+decided against it because of the extra time: scenes stay on the Render tab. Nothing changed.
+
+**Your own image on the Render tab.**
+- *Questions answered.* The zebra is ISETCam's sample `data/images/rgb/zebra.jpg`, resized
+  to 384 rows and treated as an LCD display at 100 cd/m². "Recompute with make figures" meant
+  the Makefile target that reruns the analysis scripts; the app's note didn't say where to run
+  it.
+- *User decisions:* the user chooses the image size (rows); the Best diameters note is reworded;
+  a rejected HEIC/RAW file shows the message and suggests exporting as JPEG or PNG.
+- *Built.*
+  - New scene "image-file" in `pinhole.makeScene`, with `ImageFile` and `Rows`. Grayscale
+    images become RGB, indexed images go through their color map, only the first frame is
+    used, and alpha is ignored.
+  - `pinhole.api.renderCase` gets `ImageFile` and `ImageRows` (choices 256/384/512/768, in
+    `limits.m`, with the allowed extensions jpg/jpeg/png/tif/tiff/bmp/gif).
+  - A new validator, `mustBeImageFile`, raises `pinhole:api:fileNotFound`,
+    `:unsupportedFile` (wrong extension, or CMYK) and `:unreadableImage`, with an "export it
+    as JPEG or PNG" hint. A missing file for "image-file" raises `:invalidInput`.
+  - In the window: a **Choose image...** button (`uigetfile`, filtered from `limits`), a
+    **Rows** drop-down, and the chosen path under the controls. Both controls are enabled
+    only for "image-file". The path is passed unchanged and kept for the session only.
+  - Best diameters note now reads "Precomputed by s_pinholeSweep ... To recompute, run
+    make figures in a terminal in this repository's folder (see the README), then reopen the
+    Explorer."
+- *Tests, written first and seen failing* (the feature didn't exist):
+  - `test_api`: an image-file render (rows, geometry in degrees → mm and m, description),
+    and every rejection with its identifier and the JPEG/PNG hint.
+  - `test_pinhole`: grayscale PNG (aspect ratio kept), indexed GIF (red stays red).
+  - `test_app`: what the window plots is exactly the `renderCase` result; the message when
+    no file is chosen.
+  - `test_app_gui`: choosing "image-file" enables the two controls.
+  - Test files are written by a new helper, `scratchFolder`, under `.test_tmp/` in the
+    repository (gitignored, removed by `make clean`), because MATLAB's `tempdir` is outside
+    the repository. MATLAB's `imwrite` can't write CMYK, so that test file is written with
+    the `Tiff` class.
+
+**README: rerunning the analysis.** The user asked for detailed steps for `make figures` and
+how to change the sweep parameters. Added a section listing what each script writes and how
+long it takes, step-by-step instructions (`make clean` to force a recompute; the sweep notices
+changed parameters by itself; reopen the Explorer to see the new table), and the rules for
+editing the `%% Parameters` block of `s_pinholeSweep.m`:
+- `monoWaves` must include 550 and sit on the 400:25:700 grid.
+- `sources` must start with `'EE'`.
+- At most 5 object distances, including 1 m (for `s_pinholeRender`).
+- Keep the best diameter inside the range of `D`.
+- `L` is repeated in three scripts.
+- `make verify` checks the published 229 µm row, so changing `L` fails that test.
+
+**Verified:**
+- `make verify`: lint clean, 33 tests pass.
+- `make test-gui`: 4 tests pass.
+- A planted bug (the chosen rows ignored) failed `test_api`; reverted.
+- Screenshots refreshed; I looked at the Render and Best diameters tabs (Windows, dark
+  theme).
+
+Committed as `bd03847` and `97af3c9`. At the user's request, pushed with `make push`
+(`15cf7a0..97af3c9`); no pull request opened.
+
+**Not verified:**
+- Picking a file through the real dialog.
+- A real HEIC from a phone (the test uses a fake file with that extension).
+- A large photo.
+- A screenshot with a user image rendered.
+
 ## Results
 
 L = 50 mm. Diameters in µm. Theory columns for the broadband rows use 555 nm. The full table is in
@@ -206,6 +527,47 @@ L = 50 mm. Diameters in µm. Theory columns for the broadband rows use 555 nm. T
 - `pinhole-render-slanted-edge.png`: slanted-edge renderings used for the MTF cross-check.
 
 ## Open items
+
+### MATLAB app: next steps
+- **Try the Explorer and review the branch.** `make app` on your machine; check the window in
+  your theme and screen size; press *Open in oiWindow* after a render; run one broadband
+  sweep. Then open the pull request for `feature/matlab-app` when satisfied. Also try
+  `make verify` from a fresh clone (ideally on a teammate's machine, and on macOS).
+- **More work on testing and validation (user priority).** Run
+  `docs/validation-procedure.md` end to end (now written for the window) and keep the
+  filled-in results sheet. Extend it:
+  independent broadband check (CIE photopic curve from another source), an independent
+  renderer check, a non-paraxial (Rayleigh–Sommerfeld) comparison, and a second person writing
+  their own reference from the equations without reading the code. Consider adding the
+  reference values to the automated tests once the reference is itself validated.
+- **Critical review of the app.** A fresh, independent review of the whole branch (physics
+  plumbing, unit conversion in `pinhole.api`, input validation, error handling, usability of
+  the window, documentation), by a reviewer who did not build it.
+- **v2: pinhole shape.** Add shapes in `pinhole.aperture`: slits, bars, W/U-shaped and
+  crescent pupils, several pinholes (see "Pinhole shapes from animal eyes" below). The
+  window's shape list comes from `pinhole.aperture("list")`, so it needs no separate change.
+  Needs: masks on the wvf pupil grid, orientation-resolved MTFs, a rendering path that keeps
+  the mask (`oiCompute` rebuilds a circular pupil), the 180° rotation check, and a shape
+  preview in the window (the mask image returned by `pinhole.api`, drawn as is).
+- **v2: scene.** Add scenes in `pinhole.makeScene` (the window's list comes from
+  `pinhole.makeScene("list")`): zone plate, HDR point sources, more natural images, a 3-D
+  scene with objects at several depths. (The user's own image is done: scene "image-file".)
+  Possible follow-ups: honor the EXIF rotation of phone photos; accept ISETCam
+  multispectral scene files (`.mat`) for real radiance instead of display RGB.
+- **Sweep parameters are hard-coded in three scripts.** `L` appears in `s_pinholeTheory`,
+  `s_pinholeSweep` and `s_pinholeRender`, and the Best diameters note in the window says
+  L = 50 mm. Consider one shared parameter file, or `make figures` variables, so a change is
+  made once and the note comes from the backend.
+- **Long computations.** A broadband sweep takes minutes and blocks MATLAB while it runs; the
+  window shows a progress dialog. Consider making it cancelable (checked between diameters in
+  `pinhole.sweep`) and caching results for inputs already computed.
+- **Best-diameter table formatting.** The window's table pads values with zeros (168.6000);
+  `uitable` has no number format for table data. If it matters, `pinhole.api.bestTable`
+  could return the values as formatted text for display (backend formatting).
+- **Explorer size.** `Explorer.m` is about 580 lines; split it into one file per tab when the
+  v2 shape and scene work adds to it.
+- **The web app, parked.** `feature/web-app` stays as it was left (unverified: the container
+  license was never activated). Revisit it only if people without MATLAB need access.
 
 ### Future work
 - **Fresnel vs Fraunhofer (stretch a).** The wvf model is already the paraxial Fresnel PSF (see

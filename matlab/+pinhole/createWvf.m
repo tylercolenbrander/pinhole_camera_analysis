@@ -32,8 +32,10 @@ function [wvf, info] = createWvf(D, L, dObj, waveNM, opts)
 %                    wavelength (128)
 %     FieldFactor  - PSF window is at least this many times the larger of
 %                    the geometric blur and the Airy diameter (4)
+%     Shape        - Pinhole shape, one of pinhole.aperture("list")
+%                    ("circle"). Used when Aperture is empty.
 %     Aperture     - Optional aperture mask (matrix in [0,1]); passed to
-%                    wvfCompute.  Hook for non-circular pinholes.
+%                    wvfCompute. Overrides Shape.
 %     Compute      - Compute the pupil function and PSF (true)
 %
 %   Outputs
@@ -58,6 +60,7 @@ arguments
     opts.NPixels      (1,1) double {mustBeInteger, mustBePositive} = 1024
     opts.PupilSamples (1,1) double {mustBePositive} = 128
     opts.FieldFactor  (1,1) double {mustBePositive} = 4
+    opts.Shape        (1,1) string = "circle"
     opts.Aperture     double = []
     opts.Compute      (1,1) logical = true
 end
@@ -88,6 +91,9 @@ wvf = wvfSet(wvf, 'zcoeffs', wvfDefocusDioptersToMicrons(defocusD, Dmm), 'defocu
 % lambdaMeasured * f / refPupilPlaneSize at every wavelength.
 wvf = wvfSet(wvf, 'ref pupil plane size', (lamMax*1e3) * (L*1e3) / (dx*1e3));
 
+if isempty(opts.Aperture)
+    opts.Aperture = pinhole.aperture(opts.Shape, wvf);
+end
 if opts.Compute
     wvf = wvfCompute(wvf, 'aperture', opts.Aperture);
 end
