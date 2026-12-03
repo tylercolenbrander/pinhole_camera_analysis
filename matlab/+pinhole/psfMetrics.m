@@ -46,7 +46,13 @@ arguments
     psf (:,:) double {mustBeNonnegativeIsh}
     dx  (1,1) double {mustBePositive}
     D   (1,1) double {mustBePositive}
-    opts.OpenArea (1,1) double {mustBePositive} = pi * D^2 / 4
+    opts.OpenArea (1,1) double = NaN     % NaN: a circle of diameter D
+end
+area = opts.OpenArea;
+if isnan(area)
+    area = pi * D^2 / 4;
+elseif ~(area > 0)
+    error('pinhole:psfMetrics:openArea', 'OpenArea must be positive (got %g).', area);
 end
 
 n = size(psf, 1);
@@ -58,9 +64,9 @@ psf = psf / sum(psf(:));
 
 % --- Peak ------------------------------------------------------------
 m.peakNorm = max(psf(:)) / dx^2;
-m.peakGain = m.peakNorm * opts.OpenArea;
+m.peakGain = m.peakNorm * area;
 c = floor(n/2) + 1;
-m.axialGain = psf(c, c) / dx^2 * opts.OpenArea;
+m.axialGain = psf(c, c) / dx^2 * area;
 
 % --- Encircled energy --------------------------------------------------
 idx = (1:n) - (floor(n/2) + 1);

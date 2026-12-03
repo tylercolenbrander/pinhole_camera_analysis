@@ -18,6 +18,8 @@ function s = shapeDisplay(ap, diameterUm)
 %     openArea_um2         - Open area (um^2)
 %     equalAreaDiameter_um - Diameter of the circle with the same area (um)
 %     minOpening_um        - Width of the narrowest opening (um)
+%     circleX_um, circleY_um - The enclosing circle of diameter D (um), as
+%                            a closed line to draw over image
 %
 %   See also pinhole.aperture.
 
@@ -35,4 +37,7 @@ s.openFraction         = ap.openFraction;
 s.openArea_um2         = ap.openFraction * diameterUm^2;
 s.equalAreaDiameter_um = sqrt(4 * s.openArea_um2 / pi);
 s.minOpening_um        = ap.minWidthFraction * diameterUm;
+theta = linspace(0, 2*pi, 181);
+s.circleX_um = diameterUm / 2 * cos(theta);
+s.circleY_um = diameterUm / 2 * sin(theta);
 end
