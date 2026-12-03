@@ -686,6 +686,17 @@ L = 50 mm. Diameters in µm. Theory columns for the broadband rows use 555 nm. T
   y (e.g. 45 degrees) for the crescent, U and W. A theory reference for rectangles (per-axis
   crossover sqrt(2 lambda Leff) for width and height) would give the slit and bar their own
   Theory tab curves.
+- **Check the render pupil-grid problem (user to check).** ISETCam's `oiCompute` sizes its
+  pupil grid from the scene (about 1.25 x the scene's columns). When the pinhole is wider
+  than that grid at the shortest wavelength (D x scene width / (lambda_min x L) above the
+  grid size), ISETCam squeezes the pinhole without saying so; in one test the blur moved
+  about 7 times too little. This affects circles too, not only shapes. `renderScene` now
+  warns (`pinhole:renderScene:gridSampling`); at the default settings that is renders above
+  roughly D = 1 mm, including the slit's "too large" panel (edge MTF50 2.27 vs PSF 2.46
+  cyc/mm). To check: render a large pinhole in the Render tab and confirm the warning
+  appears; compare the edge MTF50 with the PSF tab's MTF50 at the same D; decide whether
+  to fix it (a larger or padded scene, or building the OI from our own PSF) or keep the
+  warning and limit D for renders.
 - **v2: scene.** Add scenes in `pinhole.makeScene` (the window's list comes from
   `pinhole.makeScene("list")`): zone plate, HDR point sources, more natural images, a 3-D
   scene with objects at several depths. (The user's own image is done: scene "image-file".)
