@@ -1,20 +1,20 @@
 function [oi, notes] = renderScene(scene, D, L, dObj, opts)
 %RENDERSCENE Image a scene through a pinhole with ISETCam's oiCompute.
 %
-%   [oi, notes] = pinhole.renderScene(scene, D, L, dObj, Shape="circle")
+%   [oi, notes] = pinhole.renderScene(scene, D, L, dObj, Shape="circle", ShapeFile="")
 %
 %   Inputs
 %     scene - ISETCam scene.  Its horizontal field of view is the angle
 %             the scene subtends at the pinhole.
-%     D     - Pinhole diameter (m)
+%     D     - Pinhole size (m): the diameter of the circle enclosing it
 %     L     - Pinhole-to-image distance (m)
 %     dObj  - Physical object distance (m); Inf allowed
 %
 %   Name-Value options
-%     Shape - Pinhole shape, one of pinhole.aperture("list").  Only
-%             "circle" is supported here: oiCompute rebuilds the pupil
-%             from the f-number, so a non-circular aperture needs a
-%             different rendering path (v2).
+%     Shape     - Pinhole shape, one of pinhole.aperture("list").  The mask
+%                 is passed to oiCompute ('aperture'), which hands it to
+%                 wvfCompute when it rebuilds the pupil from the f-number.
+%     ShapeFile - The image for Shape "mask-file"
 %
 %   Outputs
 %     oi    - Optical image on the plane at distance L, cropped to the
@@ -33,8 +33,11 @@ function [oi, notes] = renderScene(scene, D, L, dObj, opts)
 %   term (1/L + 1/dObj diopters), which is where the pinhole physics is.
 %
 %   A warning is issued if the image is too small to sample the pinhole
-%   well (fewer than 32 samples across D in the pupil plane) or to hold
-%   the blur.
+%   well (fewer than 32 samples across D in the pupil plane, or fewer than
+%   4 across the narrowest opening), if the pinhole is wider than the pupil
+%   grid at the shortest wavelength (oiCompute sizes that grid from the scene's
+%   pixels, so a large pinhole needs a finely sampled scene), or if the image is
+%   too small to hold the blur.
 %
 %   See also pinhole.createWvf, pinhole.makeScene, oiCompute.
 
@@ -43,14 +46,10 @@ arguments
     D     (1,1) double {mustBePositive}
     L     (1,1) double {mustBePositive}
     dObj  (1,1) double {mustBePositive}
-    opts.Shape (1,1) string = "circle"
+    opts.Shape     (1,1) string = "circle"
+    opts.ShapeFile (1,1) string = ""
 end
-
-if opts.Shape ~= "circle"
-    pinhole.aperture(opts.Shape);   % errors for an unknown shape
-    error('pinhole:renderScene:shape', ...
-        'Rendering supports only the circular pinhole so far (got "%s").', opts.Shape);
-end
+ap = pinhole.aperture(opts.Shape, File=opts.ShapeFile);
 
 farAway = 1e6;   % m; makes the thin-lens image distance equal L
 scene   = sceneSet(scene, 'distance', farAway);
@@ -62,18 +61,35 @@ fov    = sceneGet(scene, 'fov');
 width  = 2 * L * tand(fov/2) * 1.25;
 pupilN = D * width / (max(waveNM)*1e-9 * L);
 t      = pinhole.theory(D, L, dObj, max(waveNM));
+% oiCompute sizes its pupil grid from the padded oi; the grid is narrowest
+% (in units of the pinhole) at the shortest wavelength.
+gridN   = 1.25 * sceneGet(scene, 'cols');
+pupilNb = D * width / (min(waveNM)*1e-9 * L);
+if pupilNb > gridN
+    notes(end+1) = sprintf(['The pinhole is %.1f times wider than the pupil grid at %g nm, ' ...
+        'so ISETCam squeezes it; use a scene with more pixels or a narrower field of view.'], ...
+        pupilNb / gridN, min(waveNM));
+    warning('pinhole:renderScene:gridSampling', '%s', notes(end));
+end
 if pupilN < 32
     notes(end+1) = sprintf( ...
         'Only %.0f samples across the pinhole; widen the scene field of view.', pupilN);
     warning('pinhole:renderScene:pupilSampling', '%s', notes(end));
 end
-if width < 2 * max(t.geomBlur, t.airyDiam)
+blur   = max(t.geomBlur, t.airyDiam / ap.minWidthFraction);   % narrowest opening
+if pupilN * ap.minWidthFraction < 4
+    notes(end+1) = sprintf( ...
+        'Only %.1f samples across the narrowest opening; widen the field of view.', ...
+        pupilN * ap.minWidthFraction);
+    warning('pinhole:renderScene:shapeSampling', '%s', notes(end));
+end
+if width < 2 * blur
     notes(end+1) = sprintf('Image (%.2f mm) is not much larger than the blur (%.2f mm).', ...
-        width*1e3, max(t.geomBlur, t.airyDiam)*1e3);
+        width*1e3, blur*1e3);
     warning('pinhole:renderScene:window', '%s', notes(end));
 end
 
-wvf = pinhole.createWvf(D, L, dObj, waveNM, Compute=false);
-oi  = oiCompute(wvf, scene, 'pad value', 'mean', 'crop', true);
+wvf = pinhole.createWvf(D, L, dObj, waveNM, Aperture=ap, Compute=false);
+oi  = oiCompute(wvf, scene, 'pad value', 'mean', 'crop', true, 'aperture', ap.isetcamMask);
 oi  = oiSet(oi, 'name', sprintf('D = %.0f um, dObj = %g m', D*1e6, dObj));
 end

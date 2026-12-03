@@ -33,9 +33,12 @@ function [wvf, info] = createWvf(D, L, dObj, waveNM, opts)
 %     FieldFactor  - PSF window is at least this many times the larger of
 %                    the geometric blur and the Airy diameter (4)
 %     Shape        - Pinhole shape, one of pinhole.aperture("list")
-%                    ("circle"). Used when Aperture is empty.
-%     Aperture     - Optional aperture mask (matrix in [0,1]); passed to
-%                    wvfCompute. Overrides Shape.
+%                    ("circle"). D is the diameter of the circle that
+%                    encloses the shape.
+%     ShapeFile    - The image for Shape "mask-file"
+%     Aperture     - A shape already made by pinhole.aperture (struct);
+%                    overrides Shape and ShapeFile (saves re-reading a
+%                    file in a sweep)
 %     Compute      - Compute the pupil function and PSF (true)
 %
 %   Outputs
@@ -43,11 +46,17 @@ function [wvf, info] = createWvf(D, L, dObj, waveNM, opts)
 %            PSF sample spacing is the same at every wavelength.
 %     info - Struct with fields dx (PSF sample spacing, m),
 %            pupilSamples (samples across D at the longest wavelength),
-%            defocusDiopters.
+%            defocusDiopters, openArea (open area of the shape, m^2),
+%            minOpeningSamples (samples across the narrowest opening),
+%            aperture (the pinhole.aperture struct).
 %
 %   Sampling.  The PSF spacing dx is chosen per pinhole so that both
 %   (a) the pinhole spans at least PupilSamples pupil samples, and
 %   (b) the PSF window N*dx is at least FieldFactor times the blur.
+%   For a non-circular shape the diffraction blur is that of its narrowest
+%   opening (a slit spreads light across its width), so the window is
+%   sized from that width; the pupil must then still fit in half the grid
+%   (pinhole:createWvf:grid otherwise).
 %   Condition (b) also keeps the defocus phase from aliasing in the pupil.
 %
 %   See also pinhole.theory, pinhole.psfMetrics, wvfCreate, wvfCompute.
@@ -61,17 +70,24 @@ arguments
     opts.PupilSamples (1,1) double {mustBePositive} = 128
     opts.FieldFactor  (1,1) double {mustBePositive} = 4
     opts.Shape        (1,1) string = "circle"
-    opts.Aperture     double = []
+    opts.ShapeFile    (1,1) string = ""
+    opts.Aperture     struct = struct([])
     opts.Compute      (1,1) logical = true
 end
 
 N      = opts.NPixels;
 lamMax = max(waveNM) * 1e-9;           % m
 t      = pinhole.theory(D, L, dObj, max(waveNM));
+ap     = opts.Aperture;
+if isempty(ap)
+    ap = pinhole.aperture(opts.Shape, File=opts.ShapeFile);
+end
+% Diffraction blur of the narrowest opening (the Airy diameter for a circle)
+airyNarrow = t.airyDiam / ap.minWidthFraction;
 
 % PSF sample spacing that satisfies both sampling conditions.
 dxPupil  = opts.PupilSamples * lamMax * L / (D * N);
-dxWindow = opts.FieldFactor * max(t.geomBlur, t.airyDiam) / N;
+dxWindow = opts.FieldFactor * max(t.geomBlur, airyNarrow) / N;
 dx       = max(dxPupil, dxWindow);
 
 defocusD = 1/L + 1/dObj;
@@ -91,14 +107,19 @@ wvf = wvfSet(wvf, 'zcoeffs', wvfDefocusDioptersToMicrons(defocusD, Dmm), 'defocu
 % lambdaMeasured * f / refPupilPlaneSize at every wavelength.
 wvf = wvfSet(wvf, 'ref pupil plane size', (lamMax*1e3) * (L*1e3) / (dx*1e3));
 
-if isempty(opts.Aperture)
-    opts.Aperture = pinhole.aperture(opts.Shape, wvf);
+info.dx                = dx;
+info.pupilSamples      = D * N * dx / (lamMax * L);
+info.defocusDiopters   = defocusD;
+info.openArea          = ap.openFraction * D^2;
+info.minOpeningSamples = ap.minWidthFraction * info.pupilSamples;
+info.aperture          = ap;
+
+if ~isempty(ap.isetcamMask) && info.pupilSamples > N/2
+    error('pinhole:createWvf:grid', ['The pinhole spans %.0f of %d grid samples; ' ...
+        'its narrowest opening needs a wide PSF window. Use a larger grid ' ...
+        '(NPixels) or fewer samples across the pinhole.'], info.pupilSamples, N);
 end
 if opts.Compute
-    wvf = wvfCompute(wvf, 'aperture', opts.Aperture);
+    wvf = wvfCompute(wvf, 'aperture', ap.isetcamMask);
 end
-
-info.dx              = dx;
-info.pupilSamples    = D * N * dx / (lamMax * L);
-info.defocusDiopters = defocusD;
 end

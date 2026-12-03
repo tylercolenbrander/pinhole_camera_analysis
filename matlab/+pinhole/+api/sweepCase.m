@@ -10,19 +10,23 @@ function out = sweepCase(opts)
 %                        DiameterMax_um >= 1.2 x DiameterMin_um.
 %     NDiameters       - Number of log-spaced diameters. Default 15.
 %     ImageDistance_mm, ObjectDistance_m, Source, Wavelength_nm, Shape,
-%     NPixels, PupilSamples - as in pinhole.api.psfCase
+%     ShapeFile, NPixels, PupilSamples - as in pinhole.api.psfCase
+%                        (the diameters are the size D of the enclosing circle)
 %
 %   Output struct out
 %     diameters_um     - The diameters (row vector)
-%     mtf50_cyc_per_mm, ee50_um, peakGain, axialGain - Metric at each diameter
-%     best             - Best diameter (um) per metric: mtf50_um, ee50_um,
-%                        peakGain_um, axialGain_um (pinhole.findBest rules);
+%     mtf50_cyc_per_mm, mtf50x_cyc_per_mm, mtf50y_cyc_per_mm, ee50_um,
+%     peakGain, axialGain - Metric at each diameter
+%     best             - Best diameter (um) per metric: mtf50_um, mtf50x_um,
+%                        mtf50y_um, ee50_um, peakGain_um, axialGain_um (pinhole.findBest rules);
 %                        NaN when the optimum is at the edge of the range
 %     crossover_um, rayleigh_um, oneFresnelZone_um, peakNormD_um - Closed
 %                        forms at the theory wavelength
 %     theoryWavelength_nm
+%     shape            - description, image, openFraction (see shapeDisplay;
+%                        no sizes, as D varies)
 %
-%   Errors: pinhole:api:outOfRange, :invalidChoice, :invalidInput.
+%   Errors: as pinhole.api.psfCase.
 %
 %   See also pinhole.sweep, pinhole.findBest, pinhole.api.psfCase.
 
@@ -37,8 +41,9 @@ arguments
     opts.Shape            (1,1) string = "circle"
     opts.NPixels          (1,1) double {mustBeChoice(opts.NPixels, [256 512 1024 2048], "NPixels")} = 1024
     opts.PupilSamples     (1,1) double {mustBeWithin(opts.PupilSamples, "PupilSamples")} = 128
+    opts.ShapeFile        (1,1) string {mustBeMaskFile} = ""
 end
-mustBeChoice(opts.Shape, pinhole.aperture("list"), "Shape");
+ap = loadShape(opts.Shape, opts.ShapeFile, opts.PupilSamples);
 checkBroadband(opts.Source, opts.NPixels, opts.NDiameters);
 lim = limits();
 if opts.DiameterMax_um < lim.SweepMinRatio * opts.DiameterMin_um
@@ -53,7 +58,7 @@ dObj = opts.ObjectDistance_m;
 
 [waves, thWave] = pinhole.api.light(opts.Source, opts.Wavelength_nm);
 common = {'NPixels', opts.NPixels, 'PupilSamples', opts.PupilSamples, ...
-    'Shape', opts.Shape, 'Verbose', false};
+    'Shape', opts.Shape, 'ShapeFile', opts.ShapeFile, 'Verbose', false};
 if opts.Source == "mono"
     res = pinhole.sweep(D, L, dObj, 'Waves', waves, 'MonoWaves', waves, ...
         'Sources', {}, common{:});
@@ -66,11 +71,15 @@ end
 
 % --- SI -> display units --------------------------------------------------
 out.diameters_um     = res.D * 1e6;
-out.mtf50_cyc_per_mm = reshape(vals.mtf50, 1, []);
+out.mtf50_cyc_per_mm  = reshape(vals.mtf50, 1, []);
+out.mtf50x_cyc_per_mm = reshape(vals.mtf50x, 1, []);
+out.mtf50y_cyc_per_mm = reshape(vals.mtf50y, 1, []);
 out.ee50_um          = reshape(vals.ee50, 1, []) * 1e6;
 out.peakGain         = reshape(vals.peakGain, 1, []);
 out.axialGain        = reshape(vals.axialGain, 1, []);
 out.best.mtf50_um     = best.mtf50 * 1e6;
+out.best.mtf50x_um    = best.mtf50x * 1e6;
+out.best.mtf50y_um    = best.mtf50y * 1e6;
 out.best.ee50_um      = best.ee50 * 1e6;
 out.best.peakGain_um  = best.peakGain * 1e6;
 out.best.axialGain_um = best.axialGain * 1e6;
@@ -81,4 +90,7 @@ out.rayleigh_um         = t.rayleigh_um;
 out.oneFresnelZone_um   = t.oneFresnelZone_um;
 out.peakNormD_um        = t.peakNormD_um;
 out.theoryWavelength_nm = thWave;
+shape = shapeDisplay(ap, NaN);
+out.shape = struct('description', shape.description, 'image', shape.image, ...
+    'openFraction', shape.openFraction);
 end

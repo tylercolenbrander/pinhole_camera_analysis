@@ -28,6 +28,10 @@ function lim = limits()
 %                          more rows render more slowly
 %     ImageFileExtensions - File types accepted for a user's image (choices,
 %                          lower case, without the dot)
+%     ShapeFileExtensions - File types accepted for a pinhole shape (choices;
+%                          lossless only)
+%     MinOpeningSamples  - Fewest pupil samples across a shape's narrowest
+%                          opening
 %
 %   See also pinhole.api.init.
 
@@ -47,4 +51,6 @@ lim.BroadbandMaxDiameters = 21;
 lim.SweepMinRatio         = 1.2;
 lim.ImageRows             = [256 384 512 768];
 lim.ImageFileExtensions   = ["jpg" "jpeg" "png" "tif" "tiff" "bmp" "gif"];
+lim.ShapeFileExtensions   = ["png" "bmp" "tif" "tiff"];
+lim.MinOpeningSamples     = 4;
 end

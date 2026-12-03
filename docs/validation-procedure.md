@@ -182,6 +182,24 @@ computed before.
 | 5.9 | Choose a photo of your own (JPEG or PNG), rows 256, then 768, and render each | The picture appears blurred beside the sharp original; 768 rows takes visibly longer |
 | 5.10 | Choose a file that is not a supported image (e.g. a `.heic`, or a text file renamed `.png`) | A message saying it is not supported or not readable, suggesting JPEG or PNG |
 
+## Level 6: pinhole shapes
+
+Non-circular pinholes have no closed form for the best size, but a rectangle
+has exact MTFs, and simple drawings have predictable results.
+`make reference` prints section C: MTF50 along x and y for the built-in
+vertical slit (0.2 D wide, 0.96 D tall), from `validation/rectangleReference.m`
+(base MATLAB; the defocused-slit OTF, which separates into x and y).
+
+| ID | Action | Expected |
+|---|---|---|
+| 6.1 | Shape slit-vertical, 550 nm; for each row of section C set D and the object distance, Compute | MTF50 along x and along y match section C within 4%; open area = 0.192 D² |
+| 6.2 | Shape circle, then the same D with a disk drawn in a file (`make shape-template`, fill the circle white, or any disk touching the edges) | MTF50 and peak gain agree within 3% |
+| 6.3 | `make shape-check SHAPE_FILE=shapes/example-keyhole.png`, then use it in the Explorer at D 1000 µm, object at 0.1 m | The PSF looks like the keyhole turned 180° (round part at the bottom) |
+| 6.4 | Draw one small hole in the top-left of the template; D 1500 µm, ∞; Compute | The PSF sits right of and below the center |
+| 6.5 | Shape bar-horizontal, D 150 µm, ∞ | MTF50 along x is larger than along y (the long side diffracts least) |
+| 6.6 | Try a JPEG, a non-square image, an all-black image, and one with white touching a corner | Each refused with a message saying what to fix |
+| 6.7 | `make figures SHAPE=slit-vertical` | Writes `results/bestDiameters-slit-vertical.csv` and figures ending in `-slit-vertical`; the circle's files are unchanged (`git status`) |
+
 ## Results sheet
 
 Tester: ____________  Date: __________  Commit: __________  MATLAB release (Level 2): ________
@@ -222,6 +240,9 @@ Tester: ____________  Date: __________  Commit: __________  MATLAB release (Leve
 | 3.3 Explorer sweep best MTF50 | 229.1 µm | 1% | | | |
 | 3.4 render table | s_pinholeRender values | 2% | | | |
 | 4.1 – 4.10 | see Level 4 | see Level 4 | | | |
+| 6.1 slit MTF50 x / y (5 rows) | section C | 4% | | | |
+| 6.2 disk file vs circle | built-in circle | 3% | | | |
+| 6.3 – 6.7 | see Level 6 | see Level 6 | | | |
 | 5.1 – 5.7 | see Level 5 | — | | | |
 
 **Decision rule.** Any Level 1 or Level 2 failure means the app's numbers are

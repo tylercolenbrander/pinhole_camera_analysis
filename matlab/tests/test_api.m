@@ -195,6 +195,65 @@ for file = [string(heic) string(fake)]
 end
 end
 
+%% Shapes
+
+function testPsfCaseSlitInDisplayUnits(tc)
+% D = 40 um vertical slit (8 x 38.4 um), Fraunhofer: MTF50 along x and y
+% are w/(2 lambda L) and h/(2 lambda L); areas in um^2.
+L = tc.TestData.L_mm * 1e-3; lambda = tc.TestData.lambda;
+w = 8e-6; h = 38.4e-6;
+out = pinhole.api.psfCase(Diameter_um=40, Shape="slit-vertical", PupilSamples=256);
+tc.verifyEqual(out.metrics.mtf50x_cyc_per_mm, w/(2*lambda*L) * 1e-3, 'RelTol', 0.04);
+tc.verifyEqual(out.metrics.mtf50y_cyc_per_mm, h/(2*lambda*L) * 1e-3, 'RelTol', 0.04);
+tc.verifyEqual(out.shape.openArea_um2, 8 * 38.4, 'RelTol', 0.01);
+tc.verifyEqual(out.shape.equalAreaDiameter_um, sqrt(4 * 8 * 38.4 / pi), 'RelTol', 0.01);
+tc.verifyEqual(out.shape.minOpening_um, 8, 'RelTol', 0.02);
+tc.verifyEqual(out.shape.x_um, [-20 20]);
+tc.verifyEqual(out.metrics.peakGain, (w*h/(lambda*L))^2, 'RelTol', 0.05);
+tc.verifyEqual(numel(out.mtf.valuesX), numel(out.mtf.freq_cyc_per_mm));
+tc.verifyLessThanOrEqual(size(out.shape.image, 1), 256);
+end
+
+function testCircleShapeOutputs(tc)
+out = pinhole.api.psfCase(Diameter_um=229);
+tc.verifyEqual(out.shape.openArea_um2, pi/4 * 229^2, 'RelTol', 1e-12);
+tc.verifyEqual(out.shape.equalAreaDiameter_um, 229, 'RelTol', 1e-12);
+tc.verifyEqual(out.metrics.mtf50x_cyc_per_mm, out.metrics.mtf50_cyc_per_mm, 'RelTol', 0.03);
+end
+
+function testShapeFileRules(tc)
+folder = scratchFolder(tc);
+thin = fullfile(folder, 'thin.png');               % a slit 1/64 of D wide
+m = false(64); m(8:57, 32) = true;
+imwrite(m, thin);
+photo = fullfile(folder, 'shape.jpg');
+imwrite(uint8(255 * m), photo);
+psf = @(varargin) pinhole.api.psfCase("Shape", "mask-file", varargin{:});
+tc.verifyError(@() psf(), 'pinhole:api:invalidInput');
+tc.verifyError(@() psf(ShapeFile=fullfile(folder, 'none.png')), 'pinhole:api:fileNotFound');
+tc.verifyError(@() psf(ShapeFile=photo), 'pinhole:api:unsupportedFile');
+tc.verifyError(@() psf(ShapeFile=thin), 'pinhole:api:shapeSampling');   % 2 samples wide
+out = psf(ShapeFile=thin, PupilSamples=512, Diameter_um=500, NPixels=2048);  % 8 samples
+tc.verifyEqual(out.shape.minOpening_um, 500/64, 'RelTol', 0.02);
+end
+
+function testSweepAndRenderTakeAShape(tc)
+out = pinhole.api.sweepCase(DiameterMin_um=150, DiameterMax_um=600, NDiameters=5, ...
+    Shape="bar-horizontal");
+tc.verifySize(out.mtf50x_cyc_per_mm, [1 5]);
+% Small bar: diffraction, sharper along x (its long side). Same numbers as
+% psfCase at one of the diameters.
+tc.verifyGreaterThan(out.mtf50x_cyc_per_mm(1), out.mtf50y_cyc_per_mm(1));
+one = pinhole.api.psfCase(Diameter_um=out.diameters_um(3), Shape="bar-horizontal");
+tc.verifyEqual(out.mtf50x_cyc_per_mm(3), one.metrics.mtf50x_cyc_per_mm, 'RelTol', 1e-9);
+tc.verifyEqual(out.mtf50y_cyc_per_mm(3), one.metrics.mtf50y_cyc_per_mm, 'RelTol', 1e-9);
+tc.verifyTrue(isfield(out.best, 'mtf50y_um'));
+tc.verifyEqual(out.shape.description, "bar-horizontal");
+r = pinhole.api.renderCase(Scene="star-pattern", Diameter_um=229, Shape="two-pinholes");
+tc.verifyEqual(r.shape.description, "two-pinholes");
+tc.verifyClass(r.image, 'uint8');
+end
+
 %% bestTable
 
 function testBestTableHasPublishedHeadline(tc)

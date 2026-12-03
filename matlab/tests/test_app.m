@@ -38,6 +38,57 @@ classdef test_app < matlab.unittest.TestCase
             tc.verifyEqual(a.ImageRowsDrop.ItemsData, info.limits.ImageRows);
         end
 
+        function shapeFilePlotsExactlyTheApiResult(tc)
+            a = tc.App;
+            folder = scratchFolder(tc);
+            file = string(fullfile(folder, 'square.png'));
+            m = false(128); m(40:89, 40:89) = true;    % a square, 50 of 128 pixels
+            imwrite(m, file);
+            a.ShapeDrop.Value = "mask-file";
+            a.chooseShapeFile(file);
+            a.computePsf();
+            expected = pinhole.api.psfCase(Diameter_um=229, Shape="mask-file", ShapeFile=file);
+            tc.verifyEqual(a.LastError, "");
+            tc.verifyEqual(a.ShapeFileLabel.Text, char(file));
+            shape = findobj(a.ShapeAxes, 'Type', 'image');
+            tc.verifyEqual(shape.CData, expected.shape.image);
+            tc.verifyEqual(shape.XData, expected.shape.x_um);
+            psf = findobj(a.PsfAxes, 'Type', 'image');
+            tc.verifyEqual(psf.CData, expected.psf.image);
+            tc.verifySubstring(string(a.MetricsText.Value{8}), sprintf("%.4g", expected.shape.openArea_um2));
+        end
+
+        function recomputingLeavesNoStaleLines(tc)
+            % A second Compute replaces every line, hidden ones included.
+            a = tc.App;
+            a.computePsf();
+            a.DiameterField.Value = 400;
+            a.computePsf();
+            lines = findall(a.MtfAxes, 'Type', 'constantline');
+            tc.verifyNumElements(lines, 2);              % MTF = 0.5 and this MTF50
+            tc.verifyNumElements(findall(a.MtfAxes, 'Type', 'line'), 3);
+        end
+
+        function shapeWithoutAFileExplains(tc)
+            a = tc.App;
+            a.ShapeDrop.Value = "mask-file";
+            a.computePsf();
+            tc.verifySubstring(a.LastError, "Choose a shape file");
+            tc.verifyEmpty(findobj(a.ShapeAxes, 'Type', 'image'));
+        end
+
+        function renderUsesTheShape(tc)
+            a = tc.App;
+            a.ShapeDrop.Value = "slit-vertical";
+            a.SceneDrop.Value = "star-pattern";
+            a.renderScene();
+            expected = pinhole.api.renderCase(Scene="star-pattern", Diameter_um=229, ...
+                Shape="slit-vertical");
+            tc.verifyEqual(a.LastError, "");
+            img = findobj(a.RenderAxes, 'Type', 'image');
+            tc.verifyEqual(img.CData, expected.image);
+        end
+
         function psfPlotsExactlyTheApiResult(tc)
             a = tc.App;
             a.DiameterField.Value = 300;
@@ -55,9 +106,11 @@ classdef test_app < matlab.unittest.TestCase
             tc.verifyEqual(img.CData, expected.psf.image);
             tc.verifyEqual(img.XData([1 end]), expected.psf.x_um([1 end]));
 
-            mtf = findobj(a.MtfAxes, 'Type', 'line');
+            mtf = findobj(a.MtfAxes, 'Type', 'line', 'DisplayName', 'Average over orientations');
             tc.verifyEqual(mtf.XData, expected.mtf.freq_cyc_per_mm);
             tc.verifyEqual(mtf.YData, expected.mtf.values);
+            alongX = findobj(a.MtfAxes, 'Type', 'line', 'DisplayName', 'Along x (vertical lines)');
+            tc.verifyEqual(alongX.YData, expected.mtf.valuesX);
         end
 
         function theoryPlotsExactlyTheApiResult(tc)
@@ -88,7 +141,9 @@ classdef test_app < matlab.unittest.TestCase
                 NDiameters=5);
             tc.verifyEqual(a.LastError, "");
             tc.verifyEqual(a.LastSweep, expected);
-            mtf = findobj(a.SweepMtfAxes, 'Type', 'line');
+            mtf = findobj(a.SweepMtfAxes, 'Type', 'line', 'DisplayName', 'MTF50');
+            alongY = findobj(a.SweepMtfAxes, 'Type', 'line', 'DisplayName', 'MTF50 along y');
+            tc.verifyEqual(alongY.YData, expected.mtf50y_cyc_per_mm);
             ee  = findobj(a.SweepEeAxes, 'Type', 'line');
             tc.verifyEqual(mtf.XData, expected.diameters_um);
             tc.verifyEqual(mtf.YData, expected.mtf50_cyc_per_mm);

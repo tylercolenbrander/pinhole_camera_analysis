@@ -16,8 +16,8 @@ function out = renderCase(opts)
 %     ImageRows        - Rows the image is resized to, keeping its aspect
 %                        ratio (one of limits().ImageRows). Default 384.
 %                        Used only with "image-file".
-%     Diameter_um, ImageDistance_mm, ObjectDistance_m, Shape - as in
-%                        pinhole.api.psfCase
+%     Diameter_um, ImageDistance_mm, ObjectDistance_m, Shape, ShapeFile -
+%                        as in pinhole.api.psfCase
 %
 %   Output struct out
 %     image          - Rendered optical image, sRGB uint8 rows x cols x 3
@@ -34,10 +34,12 @@ function out = renderCase(opts)
 %     psfMTF50_cyc_per_mm  - MTF50 of the luminance-weighted equal-energy
 %                      PSF, for comparison with the edge value, or NaN
 %     oi             - The ISETCam optical image, for oiWindow
+%     shape          - The pinhole shape, ready to plot (see shapeDisplay)
 %
 %   Errors: pinhole:api:outOfRange, :invalidChoice, :invalidInput (no
 %   ImageFile for "image-file"), :fileNotFound, :unsupportedFile,
-%   :unreadableImage.
+%   :unreadableImage, :shapeSampling, and pinhole:aperture:* for a
+%   shape file that breaks the rules.
 %
 %   See also pinhole.renderScene, pinhole.makeScene, pinhole.edgeMTF50.
 
@@ -50,10 +52,11 @@ arguments
     opts.Shape            (1,1) string = "circle"
     opts.ImageRows        (1,1) double = 384
     opts.ImageFile        (1,1) string {mustBeImageFile} = ""
+    opts.ShapeFile        (1,1) string {mustBeMaskFile} = ""
 end
 mustBeChoice(opts.Scene, pinhole.makeScene("list"), "Scene");
-mustBeChoice(opts.Shape, pinhole.aperture("list"), "Shape");
 lim = limits();
+ap = loadShape(opts.Shape, opts.ShapeFile, lim.PupilSamples(1));
 mustBeChoice(opts.ImageRows, lim.ImageRows, "ImageRows");
 if opts.Scene == "image-file" && opts.ImageFile == ""
     error('pinhole:api:invalidInput', ...
@@ -70,7 +73,8 @@ if opts.Scene == "image-file"
     sceneArgs = {"ImageFile", opts.ImageFile, "Rows", opts.ImageRows};
 end
 [scene, sInfo] = pinhole.makeScene(opts.Scene, opts.FieldOfView_deg, sceneArgs{:});
-[oi, notes]    = pinhole.renderScene(scene, D, L, dObj, Shape=opts.Shape);
+[oi, notes]    = pinhole.renderScene(scene, D, L, dObj, Shape=opts.Shape, ...
+    ShapeFile=opts.ShapeFile);
 
 out.image       = toUint8(oiGet(oi, 'rgb'));
 dx              = oiGet(oi, 'sample spacing', 'm');      % [row col] spacing
@@ -87,11 +91,13 @@ out.edgeMTF50_cyc_per_mm = NaN;
 out.psfMTF50_cyc_per_mm  = NaN;
 if ~isnan(sInfo.edgeSlope)
     out.edgeMTF50_cyc_per_mm = pinhole.edgeMTF50(oi, sInfo.edgeSlope);
-    [wvf, info] = pinhole.createWvf(D, L, dObj, 400:25:700, Shape=opts.Shape);
-    m = pinhole.psfMetrics(pinhole.broadbandPSF(wvf, 'EE'), info.dx, D);
+    [wvf, info] = pinhole.createWvf(D, L, dObj, 400:25:700, Aperture=ap);
+    m = pinhole.psfMetrics(pinhole.broadbandPSF(wvf, 'EE'), info.dx, D, ...
+        OpenArea=info.openArea);
     out.psfMTF50_cyc_per_mm = m.mtf50;
 end
 out.oi = oi;
+out.shape = shapeDisplay(ap, opts.Diameter_um);
 end
 
 function u = toUint8(rgb)

@@ -30,6 +30,13 @@ classdef (TestTags = {'GUI'}) test_app_gui < matlab.uitest.TestCase
             tc.verifySameHandle(again, tc.App);
         end
 
+        function maskFileShapeEnablesChooseShape(tc)
+            a = tc.App;
+            tc.verifyFalse(logical(a.ChooseShapeButton.Enable));
+            tc.choose(a.ShapeDrop, "mask-file");
+            tc.verifyTrue(logical(a.ChooseShapeButton.Enable));
+        end
+
         function imageSceneEnablesTheImageControls(tc)
             a = tc.App;
             tc.verifyFalse(logical(a.ChooseImageButton.Enable));

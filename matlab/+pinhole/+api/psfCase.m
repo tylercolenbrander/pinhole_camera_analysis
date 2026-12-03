@@ -8,18 +8,24 @@ function out = psfCase(opts)
 %   +pinhole package, and returns plot-ready values.
 %
 %   Name-Value inputs (ranges in limits(), returned by pinhole.api.init)
-%     Diameter_um      - Pinhole diameter (um). Default 229.
+%     Diameter_um      - Pinhole size D (um): the diameter of the circle
+%                        enclosing the shape. Default 229.
 %     ImageDistance_mm - Pinhole-to-image distance L (mm). Default 50.
 %     ObjectDistance_m - Object distance (m); Inf (default) means at infinity.
 %     Source           - "mono" (default), "EE", "tungsten" or "D65"
 %     Wavelength_nm    - Wavelength (nm) for "mono". Default 550.
-%     Shape            - Pinhole shape, one of pinhole.aperture("list")
+%     Shape            - Pinhole shape, one of pinhole.aperture("list").
+%                        Default "circle".
+%     ShapeFile        - Black-and-white image for Shape "mask-file" (PNG,
+%                        BMP or TIFF; see pinhole.aperture for the rules)
 %     NPixels          - Grid samples per side: 256, 512, 1024 (default), 2048
 %     PupilSamples     - Minimum samples across the pinhole. Default 128.
 %
 %   Output struct out
-%     metrics  - mtf50_cyc_per_mm, ee50_um, peakGain, axialGain
-%                (dimensionless), peakNorm_per_mm2
+%     metrics  - mtf50_cyc_per_mm (orientation-averaged), mtf50x_cyc_per_mm
+%                and mtf50y_cyc_per_mm (along the x and y frequency axes),
+%                ee50_um, peakGain, axialGain (dimensionless; relative to
+%                the light through the open area), peakNorm_per_mm2
 %     theory   - Closed-form values at the theory wavelength:
 %                wavelength_nm, geometricBlur_um, airyDiameter_um,
 %                crossover_um, rayleigh_um, oneFresnelZone_um, peakNormD_um,
@@ -28,12 +34,18 @@ function out = psfCase(opts)
 %                and columns).  Box-averaged to at most about 201 samples
 %                per side, cropped to +/-1.5x the larger of the geometric
 %                blur and the Airy diameter.
-%     mtf      - Radially averaged MTF: freq_cyc_per_mm, values, up to 1.2x
-%                the diffraction cutoff D/(lambda_min*L)
+%     mtf      - freq_cyc_per_mm, values (radially averaged), valuesX and
+%                valuesY (along the x and y axes), up to 1.2x the
+%                diffraction cutoff D/(lambda_min*L)
+%     shape    - The shape, ready to plot: description, image, x_um,
+%                openFraction, openArea_um2, equalAreaDiameter_um,
+%                minOpening_um (see shapeDisplay)
 %     sampling - dx_um, pupilSamples, nPixels, defocus_diopters
 %     wavelengths_nm - The wavelengths computed
 %
-%   Errors: pinhole:api:outOfRange, :invalidChoice, :invalidInput.
+%   Errors: pinhole:api:outOfRange, :invalidChoice, :invalidInput,
+%   :fileNotFound, :unsupportedFile, :unreadableImage, :shapeSampling, and
+%   pinhole:aperture:* for a shape file that breaks the rules.
 %
 %   See also pinhole.createWvf, pinhole.psfMetrics, pinhole.theory.
 
@@ -46,8 +58,9 @@ arguments
     opts.Shape            (1,1) string = "circle"
     opts.NPixels          (1,1) double {mustBeChoice(opts.NPixels, [256 512 1024 2048], "NPixels")} = 1024
     opts.PupilSamples     (1,1) double {mustBeWithin(opts.PupilSamples, "PupilSamples")} = 128
+    opts.ShapeFile        (1,1) string {mustBeMaskFile} = ""
 end
-mustBeChoice(opts.Shape, pinhole.aperture("list"), "Shape");
+ap = loadShape(opts.Shape, opts.ShapeFile, opts.PupilSamples);
 checkBroadband(opts.Source, opts.NPixels);
 
 % Display units -> SI
@@ -57,7 +70,7 @@ dObj = opts.ObjectDistance_m;
 
 [waves, thWave] = pinhole.api.light(opts.Source, opts.Wavelength_nm);
 [wvf, info] = pinhole.createWvf(D, L, dObj, waves, ...
-    NPixels=opts.NPixels, PupilSamples=opts.PupilSamples, Shape=opts.Shape);
+    NPixels=opts.NPixels, PupilSamples=opts.PupilSamples, Aperture=ap);
 
 if opts.Source == "mono"
     psf = wvfGet(wvf, 'psf', opts.Wavelength_nm);
@@ -65,10 +78,12 @@ else
     psf = pinhole.broadbandPSF(wvf, char(opts.Source));
 end
 psf = max(psf, 0);
-m = pinhole.psfMetrics(psf, info.dx, D);
+m = pinhole.psfMetrics(psf, info.dx, D, OpenArea=info.openArea);
 
 % --- Metrics and theory, in display units ---------------------------------
-out.metrics.mtf50_cyc_per_mm = m.mtf50;
+out.metrics.mtf50_cyc_per_mm  = m.mtf50;
+out.metrics.mtf50x_cyc_per_mm = m.mtf50x;
+out.metrics.mtf50y_cyc_per_mm = m.mtf50y;
 out.metrics.ee50_um          = m.ee50 * 1e6;
 out.metrics.peakGain         = m.peakGain;
 out.metrics.axialGain        = m.axialGain;
@@ -79,7 +94,7 @@ out.theory = theoryDisplay(pinhole.theory(D, L, dObj, thWave), thWave);
 tMax = pinhole.theory(D, L, dObj, max(waves));
 n    = size(psf, 1);
 c    = floor(n/2) + 1;
-half = 1.5 * max(tMax.geomBlur, tMax.airyDiam);
+half = 1.5 * max(tMax.geomBlur, tMax.airyDiam / ap.minWidthFraction);   % narrowest opening
 h    = min([ceil(half / info.dx), c - 1, n - c]);  % half-width in samples
 f    = max(1, ceil((2*h + 1) / 201));              % box-average factor
 if f > 1
@@ -95,6 +110,9 @@ cutoff = D / (min(waves)*1e-9 * L) * 1e-3;         % cyc/mm
 keep   = m.freq <= 1.2 * cutoff;
 out.mtf.freq_cyc_per_mm = reshape(m.freq(keep), 1, []);
 out.mtf.values          = reshape(m.mtf(keep), 1, []);
+out.mtf.valuesX         = reshape(m.mtfX(keep), 1, []);
+out.mtf.valuesY         = reshape(m.mtfY(keep), 1, []);
+out.shape = shapeDisplay(ap, opts.Diameter_um);
 
 out.sampling.dx_um            = info.dx * 1e6;
 out.sampling.pupilSamples     = info.pupilSamples;
