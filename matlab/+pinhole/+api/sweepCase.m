@@ -56,18 +56,7 @@ D    = logspace(log10(opts.DiameterMin_um), log10(opts.DiameterMax_um), opts.NDi
 L    = opts.ImageDistance_mm * 1e-3;
 dObj = opts.ObjectDistance_m;
 
-[waves, thWave] = pinhole.api.light(opts.Source, opts.Wavelength_nm);
-common = {'NPixels', opts.NPixels, 'PupilSamples', opts.PupilSamples, ...
-    'Shape', opts.Shape, 'ShapeFile', opts.ShapeFile, 'Verbose', false};
-if opts.Source == "mono"
-    res = pinhole.sweep(D, L, dObj, 'Waves', waves, 'MonoWaves', waves, ...
-        'Sources', {}, common{:});
-    vals = res.mono;  best = res.best.mono;
-else
-    res = pinhole.sweep(D, L, dObj, 'Waves', waves, 'MonoWaves', 550, ...
-        'Sources', {char(opts.Source)}, common{:});
-    vals = res.broad; best = res.best.broad;
-end
+[vals, best, res, thWave] = sweepMetrics(D, L, dObj, opts);
 
 % --- SI -> display units --------------------------------------------------
 out.diameters_um     = res.D * 1e6;

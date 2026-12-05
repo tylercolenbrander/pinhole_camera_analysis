@@ -11,7 +11,10 @@ function info = init()
 %   Output struct info
 %     matlabRelease - e.g. "R2026b"
 %     isetcamDir    - Folder ISETCam was loaded from
-%     shapes        - Supported pinhole shapes (pinhole.aperture("list"))
+%     shapes        - Supported pinhole shapes (pinhole.aperture("list")),
+%                     the identifiers the Shape inputs take
+%     shapeLabels   - The same shapes as shown to people, in the same order
+%                     (pinhole.aperture("labels"))
 %     scenes        - Supported scenes (pinhole.makeScene("list"))
 %     limits        - Range [min max] or choices for every pinhole.api input
 %                     (see the private function limits)
@@ -24,6 +27,7 @@ ieSessionSet('waitbar', false);
 info.matlabRelease = "R" + string(version('-release'));
 info.isetcamDir    = string(isetRootPath);
 info.shapes        = pinhole.aperture("list");
+info.shapeLabels   = pinhole.aperture("labels");
 info.scenes        = pinhole.makeScene("list");
 info.limits        = limits();
 end

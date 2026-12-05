@@ -23,7 +23,9 @@ app.SourceDrop = dropRow(g, 5, "Light", lim.Sources, "mono");
 app.SourceDrop.ValueChangedFcn = @(~, ~) app.syncEnable();
 app.WavelengthField = numberRow(g, 6, "Wavelength (nm)", 550, lim.Wavelength_nm);
 
-app.ShapeDrop = dropRow(g, 7, "Shape", app.Info.shapes, app.Info.shapes(1));
+app.ShapeDrop = uidropdown(g, Items=app.Info.shapeLabels, ...   % shown to people
+    ItemsData=app.Info.shapes, Value=app.Info.shapes(1));        % passed to pinhole.api
+label(g, 7, "Shape"); place(app.ShapeDrop, 7);
 app.ShapeDrop.ValueChangedFcn = @(~, ~) app.syncEnable();
 app.ChooseShapeButton = uibutton(g, Text="Choose shape...", ...
     Tooltip="A black-and-white PNG: white is open (see the README)", ...

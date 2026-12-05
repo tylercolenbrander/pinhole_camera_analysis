@@ -20,13 +20,17 @@ classdef Explorer < handle
     %   Public methods (one per button, also called by the tests)
     %     computePsf      - PSF, MTF, metrics and theory curves
     %     runSweep        - Metrics over a range of diameters
+    %     runDistanceSweep - Best diameter at each of a range of object
+    %                       distances (adds a curve per run)
+    %     clearDistance   - Empty the "Best vs distance" tab
     %     renderScene     - A test scene imaged through the pinhole
     %     chooseShapeFile - The image for the "mask-file" shape
     %     chooseImageFile - The image for the "image-file" scene
     %     openInOiWindow  - The last rendering in ISETCam's oiWindow
     %
     %   The last result of each call is kept (LastPsf, LastTheory,
-    %   LastSweep, LastRender) and the last error message in LastError.
+    %   LastSweep, LastDistance, LastRender) and the last error message in
+    %   LastError.
     %
     %   See also pinholeExplorer, pinhole.api.init, pinhole.api.psfCase.
 
@@ -55,6 +59,17 @@ classdef Explorer < handle
         SweepCountField
         SweepButton
 
+        % Best-vs-distance inputs
+        DistanceMinField
+        DistanceMaxField
+        DistanceCountField
+        DistanceInfinityCheck
+        DistanceDiamMinField
+        DistanceDiamMaxField
+        DistanceDiamCountField
+        DistanceButton
+        DistanceClearButton
+
         % Render inputs
         SceneDrop
         ChooseImageButton
@@ -74,6 +89,8 @@ classdef Explorer < handle
         TheoryAxes
         SweepMtfAxes
         SweepEeAxes
+        DistanceBestAxes
+        DistanceMtfAxes
         RenderAxes
         SceneAxes
         RenderText
@@ -84,6 +101,7 @@ classdef Explorer < handle
         LastPsf     struct = struct([])
         LastTheory  struct = struct([])
         LastSweep   struct = struct([])
+        LastDistance struct = struct([])
         LastRender  struct = struct([])
         LastError   string = ""
     end
@@ -105,6 +123,7 @@ classdef Explorer < handle
             app.buildPsfTab();
             app.buildTheoryTab();
             app.buildSweepTab();
+            app.buildDistanceTab();
             app.buildRenderTab();
             app.buildBestTab();
             app.syncEnable();
@@ -156,6 +175,40 @@ classdef Explorer < handle
             app.LastError = "";
             app.drawSweep(sweep);
             app.StatusLabel.Text = "Sweep finished.";
+        end
+
+        function runDistanceSweep(app)
+            %RUNDISTANCESWEEP Best D at each object distance (pinhole.api.bestVsDistanceCase).
+            %   Adds this run's best-D curve to the earlier ones; uses the
+            %   image distance, light, shape and grid from the left panel.
+            done = app.busy("Finding the best diameter at each distance (minutes) ...");  %#ok<NASGU>
+            try
+                args = [{"ObjectDistanceMin_m", app.DistanceMinField.Value, ...
+                    "ObjectDistanceMax_m", app.DistanceMaxField.Value, ...
+                    "NDistances", app.DistanceCountField.Value, ...
+                    "IncludeInfinity", app.DistanceInfinityCheck.Value, ...
+                    "DiameterMin_um", app.DistanceDiamMinField.Value, ...
+                    "DiameterMax_um", app.DistanceDiamMaxField.Value, ...
+                    "NDiameters", app.DistanceDiamCountField.Value, ...
+                    "ImageDistance_mm", app.ImageDistanceField.Value}, ...
+                    app.lightInputs, app.gridInputs];
+                result = pinhole.api.bestVsDistanceCase(args{:});
+            catch err
+                app.clearDistance();
+                app.fail(err);
+                return
+            end
+            app.LastDistance = result;
+            app.LastError = "";
+            app.drawDistance(result);
+            app.StatusLabel.Text = strtrim("Best vs distance finished. " + result.message);
+        end
+
+        function clearDistance(app)
+            %CLEARDISTANCE Empty the "Best vs distance" tab, earlier shapes included.
+            cla(app.DistanceBestAxes); cla(app.DistanceMtfAxes);
+            legend(app.DistanceBestAxes, 'off'); legend(app.DistanceMtfAxes, 'off');
+            app.LastDistance = struct([]);
         end
 
         function renderScene(app)
@@ -237,11 +290,13 @@ classdef Explorer < handle
         buildPsfTab(app)
         buildTheoryTab(app)
         buildSweepTab(app)
+        buildDistanceTab(app)
         buildRenderTab(app)
         buildBestTab(app)
         drawPsf(app, r)
         drawTheory(app, r)
         drawSweep(app, r)
+        drawDistance(app, r)
         drawRender(app, r)
     end
 
@@ -361,7 +416,8 @@ classdef Explorer < handle
 
         function done = busy(app, message)
             %BUSY Disable the buttons and show progress until done is cleared.
-            buttons = [app.ComputeButton app.SweepButton app.RenderButton];
+            buttons = [app.ComputeButton app.SweepButton app.DistanceButton ...
+                app.DistanceClearButton app.RenderButton];
             set(buttons, 'Enable', 'off');
             app.StatusLabel.Text = message;
             dlg = [];

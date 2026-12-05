@@ -33,7 +33,8 @@ classdef (TestTags = {'GUI'}) test_app_gui < matlab.uitest.TestCase
         function maskFileShapeEnablesChooseShape(tc)
             a = tc.App;
             tc.verifyFalse(logical(a.ChooseShapeButton.Enable));
-            tc.choose(a.ShapeDrop, "mask-file");
+            tc.choose(a.ShapeDrop, "Mask-file");     % the text shown, as a person picks it
+            tc.verifyEqual(a.ShapeDrop.Value, "mask-file");   % the value passed on
             tc.verifyTrue(logical(a.ChooseShapeButton.Enable));
         end
 
@@ -45,6 +46,14 @@ classdef (TestTags = {'GUI'}) test_app_gui < matlab.uitest.TestCase
             tc.choose(a.SceneDrop, "image-file");
             tc.verifyTrue(logical(a.ChooseImageButton.Enable));
             tc.verifyTrue(logical(a.ImageRowsDrop.Enable));
+        end
+
+        function clickingClearEmptiesTheDistanceTab(tc)
+            a = tc.App;
+            tc.choose(findobj(a.Tabs, 'Type', 'uitab', 'Title', 'Best vs distance'));
+            plot(a.DistanceBestAxes, 1:3, 1:3, 'Tag', 'best');   % stands in for a run
+            tc.press(a.DistanceClearButton);
+            tc.verifyEmpty(findobj(a.DistanceBestAxes, 'Type', 'line'));
         end
 
         function infinityCheckboxEnablesTheDistance(tc)

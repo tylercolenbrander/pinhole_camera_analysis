@@ -624,6 +624,143 @@ Planted bugs, all caught and reverted:
   download pages and installer screens as of today, the winget alternative, and the macOS
   and Linux steps. Nothing was installed on this host.
 
+## 2026-12-04/05: Best diameter against object distance (branch `feature/distance-sweep`)
+
+**Request.** The user asked for a sweep in the app that keeps every other parameter fixed and
+sweeps the object distance, to find the optimal distance for different pinhole shapes.
+
+**Discussion before any change.**
+- I pointed out that with D and L fixed, the image only gets blurrier as the object comes
+  closer: the geometric blur D(1 + L/dObj) and the defocus term both grow. So image-space
+  sharpness is best at infinity, the end of any range, and a literal sweep finds no optimum.
+- I first suggested object-space resolution (image blur divided by the magnification L/dObj)
+  as a metric with a real optimum. The user asked what that means ("doesn't the object stay
+  constant?"). Explained: the object is the same, but its image shrinks as it moves away,
+  so the same blur on the sensor covers more of the object. **Correction of my own
+  suggestion:** working it through, object-space blur (about D + D dObj/L + 2.44 lambda
+  dObj/D) only grows with distance, so it has no interior optimum either; it is best as
+  close as possible. Neither measure gives an "optimal distance" at fixed D.
+- Where a real optimum exists: the **best D for each object distance** (it shrinks as the
+  object comes closer, roughly sqrt(lambda Leff)), and it differs by shape.
+- Options offered: (1) best D against object distance, per shape; (2) metrics against
+  distance at fixed D; (3) both. **User chose option 1.**
+- Plan approved with: a new tab "Best vs distance"; each run adds its shape's best-D curve
+  to the plot until **Clear** is pressed (overlay, to compare shapes); defaults 0.1-10 m in
+  5 distances plus infinity, 50-600 um in 15 diameters, mono 550 nm; a cap on total PSFs,
+  smaller for broadband light.
+
+**Actions.**
+- Created branch `feature/distance-sweep` from `main` (`main` was clean at 3ac5e5f).
+- *Tests first.*
+  - `test_api`: 4 tests for the new function, run before it existed (all 4 failed).
+    - It reproduces the published best D at 0.1 m, 0.25 m and infinity
+      (`results/bestDiameters.csv`).
+    - Its closed forms are right in µm.
+    - Each distance's row equals `sweepCase` at that distance.
+    - A range that misses the optimum gives NaN plus advice.
+    - Bad input and too many PSFs are rejected with error identifiers.
+  - `test_app`: the plot equals the api result, the shape overlay works, Clear works, and an
+    error clears the tab. Limits checks for the new controls.
+  - `test_app_gui`: clicking Clear.
+  - My first versions had two mistakes, both fixed: a name=value call mixed with a cell
+    expansion (a MATLAB syntax error), and an expected label "circle" (the description is
+    "Circle").
+- *Backend.*
+  - `pinhole.api.bestVsDistanceCase` calls `pinhole.sweep` with a vector of distances, the
+    same code the scripts use. No new physics.
+  - The mono/broadband dispatch that `sweepCase` had is now the private helper
+    `sweepMetrics`, shared by both functions, so there is no copy.
+  - `limits.m` gains `NDistances` (2-10) and caps on distances x diameters: 200 PSFs mono,
+    60 broadband.
+  - Infinite range ends are refused (`pinhole:api:outOfRange`) in favor of
+    `IncludeInfinity`.
+  - The function returns `bestAtEdge` and a ready-to-show `message`, so the window does no
+    counting of its own.
+- *Unit check (AGENTS.md).* Planted a bug, best D reported in mm instead of µm. The published
+  values test failed (0.1865 against 186.5); reverted.
+- *Window.*
+  - A new tab, **Best vs distance**, between Sweep and Render (`buildDistanceTab.m`,
+    `drawDistance.m`; `runDistanceSweep` and `clearDistance` in `Explorer.m`).
+  - Left plot: best D (MTF50) against 1/d, one curve per run, labeled by shape, plus the
+    circle's crossover for the latest run.
+  - Right plot: MTF50 against D at each distance, latest run only.
+  - After looking at the first screenshot I changed two things: the black reference line was
+    invisible in the dark theme (now gray), and the legend read "0.316228 m" and "Inf m" (now
+    "0.316 m" and "infinity").
+- *Docs.*
+  - README: a "Best diameter against object distance" section with steps and a screenshot.
+  - ARCHITECTURE: the api list, the private helpers, the panel table, the overlay rule, the
+    tests.
+  - `s_explorerScreenshots.m`: runs the new tab for the circle and the slit, and saves
+    `figures/explorer-distance.png`.
+- Commits on `feature/distance-sweep`: bc24e00 (worklog plan), d58f928 (backend), d55dc49
+  (window), 98cdb5a (drawing fix and screenshots), then docs and this worklog.
+- Pushed `feature/distance-sweep` to `origin` with `make push` (user asked, 2026-12-05).
+  No pull request opened; the user handles those.
+- The user asked what the lines in the best-D plot are and what "9.3.3" refers to.
+  - Explained: the colored lines are the computed best D per shape; the gray dotted line is
+    the FISE Section 9.3.3 crossover for a circle, where geometric blur D(1 + L/d) equals the
+    Airy diameter 2.44 lambda L/D.
+  - On the user's choice, its legend now reads "Circle, textbook estimate (shadow = Airy
+    disk)" instead of "Circle: 9.3.3 crossover (550 nm)". The README step says what it is.
+  - Only this tab changed. The Theory and Sweep tabs still say "9.3.3 crossover".
+  - Checks: lint clean, and the 2 Best-vs-distance app tests pass (they find the line by its
+    tag, not its label).
+- `make screenshots` hung: nothing printed after more than 10 minutes. I stopped it. Two
+  MATLAB processes remained, and I asked rather than kill them; the user closed their own
+  MATLAB window, and afterwards none were left. The cause is unknown; possibly the user's open
+  MATLAB window. The next run is below.
+- **Shape names, standardized.** The user asked for all shape names in uppercase.
+  - I asked what that meant. Decided: first letter capital ("Slit-vertical", matching the
+    existing "Circle"), for **display names only**. Identifiers stay lowercase in inputs,
+    `make figures SHAPE=` and file names, so nothing typed or saved breaks.
+  - Plan approved. `pinhole.aperture` makes every built-in description its label through one
+    helper (before: "Circle", but "slit-vertical" for the rest). `pinhole.aperture("labels")`
+    and `pinhole.api.init().shapeLabels` list them.
+  - The Shape dropdown shows the labels (Items) and passes the identifiers (ItemsData), so the
+    window still sends `Shape="slit-vertical"` unchanged and formats nothing itself.
+  - Tests updated: expected descriptions, the dropdown's items and values, and the labels from
+    `init`.
+  - `make test-gui` first failed, as expected: a real click chooses the text shown, so
+    "mask-file" no longer matched. The test now chooses "Mask-file" and checks that the value
+    is "mask-file".
+  - ARCHITECTURE explains the two forms of a name.
+  - Checks: `make verify` 57 passed; `make test-gui` 6 passed.
+  - `make screenshots` reran without hanging (all 7 saved). I looked at
+    `explorer-distance.png` and `explorer-shape.png` on Windows 11, dark theme. The dropdown,
+    legend and titles say "Circle" and "Slit-vertical", and the reference line has its new
+    label. These captures are 1280 px wide; the earlier ones were 1920. Probably the display
+    scaling at capture time; not investigated.
+  - Pushed with `make push` (user asked).
+  - Not redone, at the user's choice: the analysis figures. The committed slit figures still
+    say "slit-vertical" in their titles until `make figures SHAPE=slit-vertical` is rerun.
+
+**Verified.**
+- `make verify`: lint clean, 57 tests passed (51 before plus 4 `test_api` and 2 `test_app`).
+- `make test-gui`: 6 passed.
+- `make screenshots` (1 min 53 s, including two default best-vs-distance runs and the other
+  tabs).
+- I looked at `figures/explorer-distance.png` on Windows 11, dark theme.
+
+**First result** (L = 50 mm, 550 nm, 50-600 µm in 15 steps, read from the screenshot).
+
+| Shape | Best D at 0.1 m | Best D at infinity | Ratio |
+|---|---|---|---|
+| Circle | ~186 µm | ~229 µm | 0.81 |
+| Vertical slit (enclosing D, average MTF50) | ~334 µm | ~405 µm | 0.82 |
+
+- Both shrink by about the factor of the circle's closed form, sqrt(1/(1 + L/d)) = 0.82 at
+  0.1 m.
+- Not yet checked: whether that holds for the other shapes.
+
+**Not verified.**
+- The time of one default run on its own. The README says "under a minute", from the
+  screenshot run.
+- Broadband runs in the window.
+- Other shapes than circle, square (tests) and slit (screenshot).
+- The light theme, and macOS/Linux.
+- Typing into the new fields with real clicks (the GUI test only presses Clear).
+
 ## Results
 
 L = 50 mm. Diameters in µm. Theory columns for the broadband rows use 555 nm. The full table is in
@@ -714,6 +851,12 @@ L = 50 mm. Diameters in µm. Theory columns for the broadband rows use 555 nm. T
   scene with objects at several depths. (The user's own image is done: scene "image-file".)
   Possible follow-ups: honor the EXIF rotation of phone photos; accept ISETCam
   multispectral scene files (`.mat`) for real radiance instead of display RGB.
+- **Best vs distance: next steps** (tab built on `feature/distance-sweep`, see 2026-12-04/05).
+  - Try it in the window with your shapes, and with broadband light.
+  - Decide whether it should also plot the best D along x and y. They are returned already,
+    and matter for the slit and bar.
+  - Check whether every shape's best D shrinks by the circle's factor sqrt(1/(1 + L/d)).
+  - Time one default run on its own.
 - **Long computations.** A broadband sweep takes minutes and blocks MATLAB while it runs; the
   window shows a progress dialog. Consider making it cancelable (checked between diameters in
   `pinhole.sweep`) and caching results for inputs already computed.

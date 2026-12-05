@@ -1,10 +1,10 @@
 %% s_explorerScreenshots  Screenshots of the Pinhole Explorer for the README
 %
 % Opens the Pinhole Explorer, runs each panel with its default inputs (and a
-% short sweep), and saves one PNG per tab in figures/explorer-*.png, plus
-% explorer-shape.png (the first tab for the vertical slit).  Run it
-% with `make screenshots`; it opens a window on the desktop for about a
-% minute.  The pictures are for people; nothing is checked here (the tests
+% short sweep; best vs distance for the circle and the vertical slit), and
+% saves one PNG per tab in figures/explorer-*.png, plus explorer-shape.png
+% (the first tab for the vertical slit).  Run it with `make screenshots`;
+% it opens a window on the desktop for a few minutes.  The pictures are for people; nothing is checked here (the tests
 % in tests/test_app.m do that).
 %
 % See also pinholeExplorer, exportapp.
@@ -22,9 +22,13 @@ app.computePsf();
 app.SweepCountField.Value = 11;
 app.runSweep();
 app.renderScene();
+app.runDistanceSweep();                         % circle, then the slit on top
+app.ShapeDrop.Value = "slit-vertical";
+app.runDistanceSweep();
+app.ShapeDrop.Value = "circle";
 
 tabs = app.Tabs.Children;
-names = ["psf" "theory" "sweep" "render" "best"];
+names = ["psf" "theory" "sweep" "distance" "render" "best"];
 for k = 1:numel(tabs)
     app.Tabs.SelectedTab = tabs(k);
     drawnow;

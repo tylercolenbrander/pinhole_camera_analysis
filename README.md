@@ -115,9 +115,34 @@ run `pinholeExplorer`.
 
 In the Explorer, set the pinhole on the left and press **Compute PSF and theory**. The tabs show
 the PSF and MTF with their metrics, the closed-form blur curves, a sweep over diameters (with the
-best diameter by MTF50 and EE50), a scene rendered through the pinhole (which can be opened in
-ISETCam's `oiWindow`), and the precomputed table of best diameters. A broadband (white light)
-sweep takes a few minutes; MATLAB is busy until it finishes.
+best diameter by MTF50 and EE50), the best diameter at each object distance, a scene rendered
+through the pinhole (which can be opened in ISETCam's `oiWindow`), and the precomputed table of
+best diameters. A broadband (white light) sweep takes a few minutes; MATLAB is busy until it
+finishes.
+
+**Best diameter against object distance, per shape.** For a fixed pinhole, the image only gets
+blurrier as the object comes closer, so there is no single "best distance". What changes with
+distance is the *best diameter*: it shrinks as the object comes closer. The **Best vs distance**
+tab finds it:
+
+1. On the left, set the image distance, light, shape and grid. (The left panel's object distance
+   is not used here.)
+2. On the tab, set the object distances (from, to, how many, log-spaced, and whether to add an
+   object at infinity) and the diameters to try at each distance.
+3. Press **Run**. The left plot shows the best D (highest MTF50) against 1/distance, so infinity
+   sits at 0. The gray dotted line, "Circle, textbook estimate (shadow = Airy disk)", is the
+   Section 9.3.3 crossover for a circle: the D at which the pinhole's geometric shadow equals the
+   Airy disk. It is a reference, about 12% above the computed best D. The right plot shows MTF50
+   against D at each distance.
+4. To compare shapes, choose another shape and press **Run** again: each run adds its own curve
+   to the left plot. **Clear** empties the tab.
+
+The defaults (0.1-10 m in 5 steps plus infinity, 50-600 µm in 15 steps, 90 PSFs) take under a
+minute with monochromatic light on a recent laptop. If a distance's best D is at an end of the diameter range,
+that point is left out and the status line asks you to widen the range. At most 200 PSFs
+(distances × diameters) are allowed per run, or 60 with broadband light.
+
+![The Best vs distance tab: the circle and the vertical slit](figures/explorer-distance.png)
 
 **Pinhole shapes.** The **Shape** list on the left has the circle, seven built-in shapes (square,
 vertical slit, horizontal bar, crescent, U, W, two pinholes) and **mask-file**, a shape you draw
@@ -327,7 +352,7 @@ row makes the test fail. To experiment without committing, put everything back a
 |---|---|
 | `matlab/pinholeExplorer.m` | Opens the Explorer |
 | `matlab/+pinhole/+app/@Explorer/` | The Explorer window (draws only): one file for the class, one per tab's layout and drawing |
-| `matlab/+pinhole/+api/` | The functions the window calls: inputs and outputs in display units, validated |
+| `matlab/+pinhole/+api/` | The functions the window calls (`psfCase`, `theoryCurves`, `sweepCase`, `bestVsDistanceCase`, `renderCase`, `bestTable`): inputs and outputs in display units, validated |
 | `matlab/+pinhole/` | The physics: `createWvf`, `theory`, `psfMetrics`, `sweep`, `renderScene`, `aperture` (pinhole shapes), `makeScene` (scenes), … |
 | `matlab/fise_pinholeBestSize.m` | Tutorial for FISE 9.3.3 (about 1 minute) |
 | `matlab/s_pinholeTheory.m`, `s_pinholeSweep.m`, `s_pinholeRender.m` | The analysis scripts behind the figures |
