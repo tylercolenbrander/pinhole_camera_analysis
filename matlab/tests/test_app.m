@@ -30,6 +30,11 @@ classdef test_app < matlab.unittest.TestCase
             tc.verifyEqual(a.WavelengthField.Limits, info.limits.Wavelength_nm);
             tc.verifyEqual(a.PupilSamplesField.Limits, info.limits.PupilSamples);
             tc.verifyEqual(a.SweepCountField.Limits, info.limits.NDiameters);
+            tc.verifyEqual(a.DistanceMinField.Limits, info.limits.ObjectDistance_m);
+            tc.verifyEqual(a.DistanceMaxField.Limits, info.limits.ObjectDistance_m);
+            tc.verifyEqual(a.DistanceCountField.Limits, info.limits.NDistances);
+            tc.verifyEqual(a.DistanceDiamMinField.Limits, info.limits.Diameter_um);
+            tc.verifyEqual(a.DistanceDiamCountField.Limits, info.limits.NDiameters);
             tc.verifyEqual(a.FieldOfViewField.Limits, info.limits.FieldOfView_deg);
             tc.verifyEqual(string(a.SourceDrop.Items), info.limits.Sources);
             tc.verifyEqual(a.NPixelsDrop.ItemsData, info.limits.NPixels);
@@ -148,6 +153,64 @@ classdef test_app < matlab.unittest.TestCase
             tc.verifyEqual(mtf.XData, expected.diameters_um);
             tc.verifyEqual(mtf.YData, expected.mtf50_cyc_per_mm);
             tc.verifyEqual(ee.YData, expected.ee50_um);
+        end
+
+        function distanceSweepPlotsAndOverlaysShapes(tc)
+            % Each run adds its best-D curve (one per shape) until Clear.
+            a = tc.App;
+            a.DistanceMinField.Value = 0.2;
+            a.DistanceMaxField.Value = 2;
+            a.DistanceCountField.Value = 2;
+            a.DistanceInfinityCheck.Value = false;
+            a.DistanceDiamMinField.Value = 150;
+            a.DistanceDiamMaxField.Value = 400;
+            a.DistanceDiamCountField.Value = 5;
+            a.runDistanceSweep();
+            a.ShapeDrop.Value = "square";
+            a.runDistanceSweep();
+            args = {"ObjectDistanceMin_m", 0.2, "ObjectDistanceMax_m", 2, "NDistances", 2, ...
+                "IncludeInfinity", false, "DiameterMin_um", 150, "DiameterMax_um", 400, ...
+                "NDiameters", 5};
+            circle = pinhole.api.bestVsDistanceCase(args{:});
+            square = pinhole.api.bestVsDistanceCase(args{:}, "Shape", "square");
+            tc.verifyEqual(a.LastError, "");
+            tc.verifyEqual(a.LastDistance, square);
+
+            best = findobj(a.DistanceBestAxes, 'Type', 'line', 'Tag', 'best');
+            tc.verifyNumElements(best, 2);
+            c = findobj(best, 'DisplayName', circle.shape.description);
+            s = findobj(best, 'DisplayName', square.shape.description);
+            tc.verifyEqual(c.XData, circle.vergence_per_m);
+            tc.verifyEqual(c.YData, circle.best.mtf50_um);
+            tc.verifyEqual(s.YData, square.best.mtf50_um);
+            ref = findobj(a.DistanceBestAxes, 'Type', 'line', 'Tag', 'crossover');
+            tc.verifyNumElements(ref, 1);                % only the latest run's reference
+            tc.verifyEqual(ref.YData, square.crossover_um);
+
+            curves = findobj(a.DistanceMtfAxes, 'Type', 'line');
+            tc.verifyNumElements(curves, 2);             % one per distance, latest run
+            tc.verifyEqual(sortrows(vertcat(curves.YData)), ...
+                sortrows(square.mtf50_cyc_per_mm));
+            tc.verifyEqual(curves(1).XData, square.diameters_um);
+
+            a.clearDistance();
+            tc.verifyEmpty(findobj(a.DistanceBestAxes, 'Type', 'line'));
+            tc.verifyEmpty(findobj(a.DistanceMtfAxes, 'Type', 'line'));
+            tc.verifyEmpty(a.LastDistance);
+        end
+
+        function distanceSweepErrorClearsTheTab(tc)
+            % No stale curves beside the error, earlier shapes' included.
+            a = tc.App;
+            plot(a.DistanceBestAxes, 1:3, 1:3, 'Tag', 'best');   % stands in for a past run
+            a.DistanceCountField.Value = 10;
+            a.DistanceDiamCountField.Value = 41;        % too many PSFs for the backend
+            a.runDistanceSweep();
+            tc.verifySubstring(a.LastError, "PSFs");
+            tc.verifyEmpty(a.LastDistance);
+            tc.verifyEmpty(findobj(a.DistanceBestAxes, 'Type', 'line'));
+            tc.verifyEmpty(findobj(a.DistanceMtfAxes, 'Type', 'line'));
+            tc.verifyEqual(a.DistanceButton.Enable, matlab.lang.OnOffSwitchState.on);
         end
 
         function renderPlotsExactlyTheApiResult(tc)

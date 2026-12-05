@@ -47,6 +47,14 @@ classdef (TestTags = {'GUI'}) test_app_gui < matlab.uitest.TestCase
             tc.verifyTrue(logical(a.ImageRowsDrop.Enable));
         end
 
+        function clickingClearEmptiesTheDistanceTab(tc)
+            a = tc.App;
+            tc.choose(findobj(a.Tabs, 'Type', 'uitab', 'Title', 'Best vs distance'));
+            plot(a.DistanceBestAxes, 1:3, 1:3, 'Tag', 'best');   % stands in for a run
+            tc.press(a.DistanceClearButton);
+            tc.verifyEmpty(findobj(a.DistanceBestAxes, 'Type', 'line'));
+        end
+
         function infinityCheckboxEnablesTheDistance(tc)
             a = tc.App;
             tc.verifyFalse(logical(a.ObjectDistanceField.Enable));
