@@ -18,7 +18,8 @@ delete(findobj(ax, 'Tag', 'crossover'));            % the reference of the last 
 hold(ax, 'on');
 plot(ax, r.vergence_per_m, r.best.mtf50_um, 'o-', 'LineWidth', 1.5, ...
     'Tag', 'best', 'DisplayName', r.shape.description);
-plot(ax, r.vergence_per_m, r.crossover_um, 'k:', 'LineWidth', 1.5, 'Tag', 'crossover', ...
+plot(ax, r.vergence_per_m, r.crossover_um, ':', 'Color', [0.55 0.55 0.55], ...
+    'LineWidth', 2, 'Tag', 'crossover', ...                % gray reads in both themes
     'DisplayName', sprintf('Circle: 9.3.3 crossover (%g nm)', r.theoryWavelength_nm));
 hold(ax, 'off');
 legend(ax, 'Location', 'best', 'Interpreter', 'none');
@@ -32,7 +33,7 @@ cla(ax);
 hold(ax, 'on');
 for k = 1:numel(r.objectDistances_m)
     plot(ax, r.diameters_um, r.mtf50_cyc_per_mm(k, :), '.-', 'LineWidth', 1.2, ...
-        'DisplayName', sprintf('%g m', r.objectDistances_m(k)));
+        'DisplayName', distanceLabel(r.objectDistances_m(k)));
 end
 hold(ax, 'off');
 ax.XScale = 'log';
@@ -40,4 +41,13 @@ legend(ax, 'Location', 'best');
 xlabel(ax, 'Pinhole diameter D (\mum)'); ylabel(ax, 'MTF50 (cyc/mm)');
 title(ax, "MTF50 at each object distance, " + r.shape.description, 'Interpreter', 'none');
 grid(ax, 'on');
+end
+
+function label = distanceLabel(d)
+%DISTANCELABEL A returned distance as legend text ("0.316 m", "infinity").
+if isinf(d)
+    label = "infinity";
+else
+    label = sprintf('%.3g m', d);
+end
 end
