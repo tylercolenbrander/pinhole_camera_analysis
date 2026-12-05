@@ -1,8 +1,9 @@
 function ap = aperture(shape, opts)
 %APERTURE A pinhole shape: its mask, open area and narrowest opening.
 %
-%   names = pinhole.aperture("list")
-%   ap    = pinhole.aperture(shape)
+%   names  = pinhole.aperture("list")
+%   labels = pinhole.aperture("labels")
+%   ap     = pinhole.aperture(shape)
 %   ap    = pinhole.aperture("mask-file", File=path)
 %
 %   This is the single place where pinhole shapes are defined.  Every shape
@@ -39,7 +40,11 @@ function ap = aperture(shape, opts)
 %     openFraction     - Open area / D^2
 %     minWidthFraction - Width of the narrowest opening / D: twice the
 %                        radius of the largest circle that fits inside it
-%     names            - (with "list") string array of the supported shapes
+%     names            - (with "list") string array of the supported shapes,
+%                        the identifiers inputs take ("slit-vertical")
+%     labels           - (with "labels") the same shapes as shown to people,
+%                        first letter capital ("Slit-vertical"), in the
+%                        same order
 %
 %   Errors: pinhole:aperture:unknownShape, :file, :notSquare, :size,
 %   :noOpening, :outsideCircle.
@@ -61,6 +66,10 @@ if shape == "list"
     ap = SHAPES;
     return
 end
+if shape == "labels"
+    ap = arrayfun(@label, SHAPES);
+    return
+end
 if ~ismember(shape, SHAPES)
     error('pinhole:aperture:unknownShape', ...
         'Unknown pinhole shape "%s". Supported: %s.', shape, strjoin(SHAPES, ', '));
@@ -70,7 +79,7 @@ ap.name = shape;
 switch shape
     case "circle"
         [x, y] = pixelCenters(N_BUILT_IN);
-        ap.description = "Circle";
+        ap.description = label(shape);
         ap.mask = hypot(x, y) < 0.5;
         ap.isetcamMask = [];            % ISETCam's exact circular pupil
         ap.openFraction = pi / 4;
@@ -83,11 +92,17 @@ switch shape
     otherwise
         [x, y] = pixelCenters(N_BUILT_IN);
         ap.mask = insideShape(shape, x, y);
-        ap.description = shape;
+        ap.description = label(shape);
 end
 ap.isetcamMask = double(ap.mask);
 ap.openFraction = mean(ap.mask, 'all');
 ap.minWidthFraction = narrowestOpening(ap.mask);
+end
+
+% -------------------------------------------------------------------------
+function text = label(shape)
+%LABEL A shape name as shown to people: first letter capital.
+text = upper(extractBefore(shape, 2)) + extractAfter(shape, 1);
 end
 
 % -------------------------------------------------------------------------

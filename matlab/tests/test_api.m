@@ -20,6 +20,8 @@ end
 function testInitReportsChoicesAndLimits(tc)
 info = pinhole.api.init();
 tc.verifyEqual(info.shapes, pinhole.aperture("list"));
+tc.verifyEqual(info.shapeLabels, ["Circle" "Square" "Slit-vertical" "Bar-horizontal" ...
+    "Crescent" "U-shape" "W-shape" "Two-pinholes" "Mask-file"]);    % shown; same order
 tc.verifyEqual(info.scenes, pinhole.makeScene("list"));
 tc.verifyEqual(info.limits.Diameter_um, [5 5000]);
 tc.verifyEqual(info.limits.Sources, ["mono" "EE" "tungsten" "D65"]);
@@ -149,7 +151,7 @@ one = pinhole.api.sweepCase(args{:}, "ObjectDistance_m", 2);
 tc.verifyEqual(out.mtf50_cyc_per_mm(2, :), one.mtf50_cyc_per_mm, 'RelTol', 1e-9);
 tc.verifyEqual(out.ee50_um(2, :), one.ee50_um, 'RelTol', 1e-9);
 tc.verifyEqual(out.best.mtf50_um(2), one.best.mtf50_um, 'RelTol', 1e-9, 'AbsTol', 0);
-tc.verifyEqual(out.shape.description, "square");
+tc.verifyEqual(out.shape.description, "Square");
 end
 
 function testBestVsDistanceReportsEdge(tc)
@@ -305,9 +307,9 @@ one = pinhole.api.psfCase(Diameter_um=out.diameters_um(3), Shape="bar-horizontal
 tc.verifyEqual(out.mtf50x_cyc_per_mm(3), one.metrics.mtf50x_cyc_per_mm, 'RelTol', 1e-9);
 tc.verifyEqual(out.mtf50y_cyc_per_mm(3), one.metrics.mtf50y_cyc_per_mm, 'RelTol', 1e-9);
 tc.verifyTrue(isfield(out.best, 'mtf50y_um'));
-tc.verifyEqual(out.shape.description, "bar-horizontal");
+tc.verifyEqual(out.shape.description, "Bar-horizontal");
 r = pinhole.api.renderCase(Scene="star-pattern", Diameter_um=229, Shape="two-pinholes");
-tc.verifyEqual(r.shape.description, "two-pinholes");
+tc.verifyEqual(r.shape.description, "Two-pinholes");
 tc.verifyClass(r.image, 'uint8');
 end
 

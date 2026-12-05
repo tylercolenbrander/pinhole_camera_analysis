@@ -697,6 +697,37 @@ sweeps the object distance, to find the optimal distance for different pinhole s
   (window), 98cdb5a (drawing fix and screenshots), then docs and this worklog.
 - Pushed `feature/distance-sweep` to `origin` with `make push` (user asked, 2026-12-05).
   No pull request opened; the user handles those.
+- The user asked what the lines in the best-D plot are and what "9.3.3" refers to.
+  - Explained: the colored lines are the computed best D per shape; the gray dotted line is
+    the FISE Section 9.3.3 crossover for a circle, where geometric blur D(1 + L/d) equals the
+    Airy diameter 2.44 lambda L/D.
+  - On the user's choice, its legend now reads "Circle, textbook estimate (shadow = Airy
+    disk)" instead of "Circle: 9.3.3 crossover (550 nm)". The README step says what it is.
+  - Only this tab changed. The Theory and Sweep tabs still say "9.3.3 crossover".
+  - Checks: lint clean, and the 2 Best-vs-distance app tests pass (they find the line by its
+    tag, not its label).
+- `make screenshots` hung: nothing printed after more than 10 minutes. I stopped it. Two
+  MATLAB processes remained, and I asked rather than kill them; the user closed their own
+  MATLAB window, and afterwards none were left. The cause is unknown; possibly the user's open
+  MATLAB window. The next run is below.
+- **Shape names, standardized.** The user asked for all shape names in uppercase.
+  - I asked what that meant. Decided: first letter capital ("Slit-vertical", matching the
+    existing "Circle"), for **display names only**. Identifiers stay lowercase in inputs,
+    `make figures SHAPE=` and file names, so nothing typed or saved breaks.
+  - Plan approved. `pinhole.aperture` makes every built-in description its label through one
+    helper (before: "Circle", but "slit-vertical" for the rest). `pinhole.aperture("labels")`
+    and `pinhole.api.init().shapeLabels` list them.
+  - The Shape dropdown shows the labels (Items) and passes the identifiers (ItemsData), so the
+    window still sends `Shape="slit-vertical"` unchanged and formats nothing itself.
+  - Tests updated: expected descriptions, the dropdown's items and values, and the labels from
+    `init`.
+  - `make test-gui` first failed, as expected: a real click chooses the text shown, so
+    "mask-file" no longer matched. The test now chooses "Mask-file" and checks that the value
+    is "mask-file".
+  - ARCHITECTURE explains the two forms of a name.
+  - Checks: `make verify` 57 passed; `make test-gui` 6 passed.
+  - Not redone, at the user's choice: the analysis figures. The committed slit figures still
+    say "slit-vertical" in their titles until `make figures SHAPE=slit-vertical` is rerun.
 
 **Verified.**
 - `make verify`: lint clean, 57 tests passed (51 before plus 4 `test_api` and 2 `test_app`).

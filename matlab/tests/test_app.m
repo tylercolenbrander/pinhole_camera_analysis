@@ -38,7 +38,8 @@ classdef test_app < matlab.unittest.TestCase
             tc.verifyEqual(a.FieldOfViewField.Limits, info.limits.FieldOfView_deg);
             tc.verifyEqual(string(a.SourceDrop.Items), info.limits.Sources);
             tc.verifyEqual(a.NPixelsDrop.ItemsData, info.limits.NPixels);
-            tc.verifyEqual(string(a.ShapeDrop.Items), info.shapes);
+            tc.verifyEqual(string(a.ShapeDrop.Items), info.shapeLabels);   % shown
+            tc.verifyEqual(a.ShapeDrop.ItemsData, info.shapes);             % passed on
             tc.verifyEqual(string(a.SceneDrop.Items), info.scenes);
             tc.verifyEqual(a.ImageRowsDrop.ItemsData, info.limits.ImageRows);
         end

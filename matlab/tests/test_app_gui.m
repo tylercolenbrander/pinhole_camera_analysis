@@ -33,7 +33,8 @@ classdef (TestTags = {'GUI'}) test_app_gui < matlab.uitest.TestCase
         function maskFileShapeEnablesChooseShape(tc)
             a = tc.App;
             tc.verifyFalse(logical(a.ChooseShapeButton.Enable));
-            tc.choose(a.ShapeDrop, "mask-file");
+            tc.choose(a.ShapeDrop, "Mask-file");     % the text shown, as a person picks it
+            tc.verifyEqual(a.ShapeDrop.Value, "mask-file");   % the value passed on
             tc.verifyTrue(logical(a.ChooseShapeButton.Enable));
         end
 

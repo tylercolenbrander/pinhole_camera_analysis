@@ -148,7 +148,12 @@ Makefile  README.md  ARCHITECTURE.md  AGENTS.md  CLAUDE.md  WORKLOG.md
 - **Pinhole shape:** add a case to `insideShape` in
   `matlab/+pinhole/aperture.m` (a test of whether a point, in units of D, is
   open) and its name to `BUILT_IN`. The app's shape list comes from
-  `pinhole.aperture("list")`, so it needs no change. Or draw a mask file (see
+  `pinhole.aperture("list")`, so it needs no change. Names have two forms:
+  the lowercase identifier that inputs, `make figures SHAPE=` and output
+  file names use ("slit-vertical"), and the label shown to people, first
+  letter capital ("Slit-vertical", from `pinhole.aperture("labels")` and
+  each shape's `description`). The Shape list shows the labels and passes
+  the identifiers. Or draw a mask file (see
   *Pinhole shapes* below); that needs no code at all.
 - **Scene:** add a case to `matlab/+pinhole/makeScene.m`; the app's list comes
   from `pinhole.makeScene("list")`.
