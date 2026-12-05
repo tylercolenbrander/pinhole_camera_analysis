@@ -15,6 +15,8 @@ function lim = limits()
 %     Wavelength_nm      - Wavelength for monochromatic light
 %     PupilSamples       - Minimum samples across the pinhole
 %     NDiameters         - Diameters in a sweep
+%     NDistances         - Object distances in a best-vs-distance sweep
+%                          (not counting infinity)
 %     NPoints            - Diameters in the theory curves
 %     FieldOfView_deg    - Angle the rendered scene subtends at the pinhole
 %     NPixels            - Allowed grid sizes (choices)
@@ -23,7 +25,12 @@ function lim = limits()
 %                          are held in memory)
 %     BroadbandMaxDiameters - Most diameters in a broadband sweep (each
 %                          costs 13 wavelengths)
-%     SweepMinRatio      - Smallest DiameterMax_um / DiameterMin_um
+%     DistanceMaxPsfs    - Most PSFs (distances x diameters) in a
+%                          best-vs-distance sweep, monochromatic light
+%     BroadbandMaxDistancePsfs - The same for broadband light (each PSF
+%                          costs 13 wavelengths)
+%     SweepMinRatio      - Smallest DiameterMax_um / DiameterMin_um, and
+%                          ObjectDistanceMax_m / ObjectDistanceMin_m
 %     ImageRows          - Rows a user's image is resized to (choices);
 %                          more rows render more slowly
 %     ImageFileExtensions - File types accepted for a user's image (choices,
@@ -42,12 +49,15 @@ lim.ObjectDistance_m      = [0.02 1e6];
 lim.Wavelength_nm         = [380 780];
 lim.PupilSamples          = [32 512];
 lim.NDiameters            = [5 41];
+lim.NDistances            = [2 10];
 lim.NPoints               = [10 1000];
 lim.FieldOfView_deg       = [1 40];
 lim.NPixels               = [256 512 1024 2048];
 lim.Sources               = ["mono" "EE" "tungsten" "D65"];
 lim.BroadbandMaxPixels    = 1024;
 lim.BroadbandMaxDiameters = 21;
+lim.DistanceMaxPsfs       = 200;
+lim.BroadbandMaxDistancePsfs = 60;
 lim.SweepMinRatio         = 1.2;
 lim.ImageRows             = [256 384 512 768];
 lim.ImageFileExtensions   = ["jpg" "jpeg" "png" "tif" "tiff" "bmp" "gif"];

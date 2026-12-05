@@ -116,6 +116,63 @@ tc.verifyError(@() pinhole.api.sweepCase(Source="EE", NDiameters=31), ...
     'pinhole:api:invalidInput');
 end
 
+%% bestVsDistanceCase
+
+function testBestVsDistanceMatchesPublishedValues(tc)
+% Published results (results/bestDiameters.csv, 550 nm, L = 50 mm): best
+% MTF50 diameter 186.5 um at 0.1 m, 209.1 um at 0.25 m, 229.1 um at
+% infinity.  Distances in m, vergence 1/d in 1/m, diameters in um.
+L = tc.TestData.L_mm * 1e-3; lambda = tc.TestData.lambda;
+out = pinhole.api.bestVsDistanceCase(ObjectDistanceMin_m=0.1, ObjectDistanceMax_m=0.25, ...
+    NDistances=2, IncludeInfinity=true, DiameterMin_um=150, DiameterMax_um=300, NDiameters=9);
+d = [0.1 0.25 Inf];
+tc.verifyEqual(out.objectDistances_m, d);
+tc.verifyEqual(out.vergence_per_m, [10 4 0], 'RelTol', 1e-12);
+tc.verifyEqual(out.diameters_um([1 end]), [150 300], 'RelTol', 1e-12);
+tc.verifyEqual(out.best.mtf50_um, [186.5 209.1 229.1], 'RelTol', 0.03);
+tc.verifyEqual(out.crossover_um, sqrt(2.44*lambda*L ./ (1 + L./d)) * 1e6, 'RelTol', 1e-9);
+tc.verifyEqual(out.oneFresnelZone_um, 2*sqrt(lambda ./ (1/L + 1./d)) * 1e6, 'RelTol', 1e-9);
+tc.verifySize(out.mtf50_cyc_per_mm, [3 9]);
+tc.verifySize(out.ee50_um, [3 9]);
+tc.verifyEqual(out.bestAtEdge, false(1, 3));
+tc.verifyEqual(out.message, "");
+tc.verifyEqual(out.shape.description, "Circle");
+end
+
+function testBestVsDistanceRowsMatchSweepCase(tc)
+% Each distance's row is the diameter sweep at that distance, same units.
+args = {"DiameterMin_um", 150, "DiameterMax_um", 600, "NDiameters", 5, "Shape", "square"};
+out = pinhole.api.bestVsDistanceCase("ObjectDistanceMin_m", 0.2, "ObjectDistanceMax_m", 2, ...
+    "NDistances", 2, "IncludeInfinity", false, args{:});
+tc.verifyEqual(out.objectDistances_m, [0.2 2], 'RelTol', 1e-12);
+one = pinhole.api.sweepCase(args{:}, "ObjectDistance_m", 2);
+tc.verifyEqual(out.mtf50_cyc_per_mm(2, :), one.mtf50_cyc_per_mm, 'RelTol', 1e-9);
+tc.verifyEqual(out.ee50_um(2, :), one.ee50_um, 'RelTol', 1e-9);
+tc.verifyEqual(out.best.mtf50_um(2), one.best.mtf50_um, 'RelTol', 1e-9, 'AbsTol', 0);
+tc.verifyEqual(out.shape.description, "square");
+end
+
+function testBestVsDistanceReportsEdge(tc)
+% A diameter range that misses the optimum gives NaN and says what to do.
+out = pinhole.api.bestVsDistanceCase(ObjectDistanceMin_m=0.5, ObjectDistanceMax_m=1, ...
+    NDistances=2, IncludeInfinity=false, DiameterMin_um=400, DiameterMax_um=600, NDiameters=5);
+tc.verifyTrue(all(isnan(out.best.mtf50_um)));
+tc.verifyEqual(out.bestAtEdge, true(1, 2));
+tc.verifySubstring(out.message, "diameter range");
+end
+
+function testBestVsDistanceRejectsBadInput(tc)
+f = @(varargin) pinhole.api.bestVsDistanceCase(varargin{:});
+tc.verifyError(@() f(ObjectDistanceMin_m=0.001), 'pinhole:api:outOfRange');
+tc.verifyError(@() f(ObjectDistanceMax_m=Inf), 'pinhole:api:outOfRange');
+tc.verifyError(@() f(NDistances=1), 'pinhole:api:outOfRange');
+tc.verifyError(@() f(ObjectDistanceMin_m=1, ObjectDistanceMax_m=1.1), 'pinhole:api:invalidInput');
+tc.verifyError(@() f(DiameterMin_um=300, DiameterMax_um=310), 'pinhole:api:invalidInput');
+tc.verifyError(@() f(NDistances=10, NDiameters=41), 'pinhole:api:invalidInput');     % too many PSFs
+tc.verifyError(@() f(Source="EE", NDistances=5, NDiameters=15), 'pinhole:api:invalidInput');
+tc.verifyError(@() f(Shape="hexagon"), 'pinhole:api:invalidChoice');
+end
+
 %% theoryCurves
 
 function testTheoryCurvesInDisplayUnits(tc)
