@@ -695,7 +695,8 @@ sweeps the object distance, to find the optimal distance for different pinhole s
     `figures/explorer-distance.png`.
 - Commits on `feature/distance-sweep`: bc24e00 (worklog plan), d58f928 (backend), d55dc49
   (window), 98cdb5a (drawing fix and screenshots), then docs and this worklog.
-  Not pushed.
+- Pushed `feature/distance-sweep` to `origin` with `make push` (user asked, 2026-12-05).
+  No pull request opened; the user handles those.
 
 **Verified.**
 - `make verify`: lint clean, 57 tests passed (51 before plus 4 `test_api` and 2 `test_app`).
