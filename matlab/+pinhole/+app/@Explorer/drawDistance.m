@@ -20,7 +20,7 @@ plot(ax, r.vergence_per_m, r.best.mtf50_um, 'o-', 'LineWidth', 1.5, ...
     'Tag', 'best', 'DisplayName', r.shape.description);
 plot(ax, r.vergence_per_m, r.crossover_um, ':', 'Color', [0.55 0.55 0.55], ...
     'LineWidth', 2, 'Tag', 'crossover', ...                % gray reads in both themes
-    'DisplayName', sprintf('Circle: 9.3.3 crossover (%g nm)', r.theoryWavelength_nm));
+    'DisplayName', 'Circle, textbook estimate (shadow = Airy disk)');
 hold(ax, 'off');
 legend(ax, 'Location', 'best', 'Interpreter', 'none');
 xlabel(ax, 'Object vergence 1/d (1/m); 0 = object at infinity');

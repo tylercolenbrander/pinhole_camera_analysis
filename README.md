@@ -130,8 +130,10 @@ tab finds it:
 2. On the tab, set the object distances (from, to, how many, log-spaced, and whether to add an
    object at infinity) and the diameters to try at each distance.
 3. Press **Run**. The left plot shows the best D (highest MTF50) against 1/distance, so infinity
-   sits at 0. The gray dotted line is the closed-form crossover for a circle, for reference. The
-   right plot shows MTF50 against D at each distance.
+   sits at 0. The gray dotted line, "Circle, textbook estimate (shadow = Airy disk)", is the
+   Section 9.3.3 crossover for a circle: the D at which the pinhole's geometric shadow equals the
+   Airy disk. It is a reference, about 12% above the computed best D. The right plot shows MTF50
+   against D at each distance.
 4. To compare shapes, choose another shape and press **Run** again: each run adds its own curve
    to the left plot. **Clear** empties the tab.
 
