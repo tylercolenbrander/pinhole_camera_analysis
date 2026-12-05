@@ -40,13 +40,16 @@ matlab/              all MATLAB code
                      extension points
   +pinhole/+api/     the backend boundary the app calls: display units in
                      (named, validated), converted to SI, plot-ready structs
-                     out, no drawing (init, psfCase, sweepCase, theoryCurves,
-                     renderCase, bestTable; light is a helper they share)
+                     out, no drawing (init, psfCase, sweepCase,
+                     bestVsDistanceCase, theoryCurves, renderCase,
+                     bestTable; light is a helper they share)
   +pinhole/+api/private/  limits.m (every input's range or choices, the one
                      place they live), the validators mustBeWithin,
                      mustBeChoice, mustBeImageFile and mustBeMaskFile,
                      loadShape (shape choice and sampling check),
-                     shapeDisplay, checkBroadband, theoryDisplay
+                     shapeDisplay, checkBroadband, theoryDisplay,
+                     sweepMetrics (runs pinhole.sweep for the chosen
+                     light; shared by both sweeps)
   +pinhole/+app/@Explorer/  the frontend, the Pinhole Explorer, a handle
                      class in a class folder: Explorer.m (properties, the
                      buttons, inputs, errors), buildControls.m, and one
@@ -92,9 +95,17 @@ Makefile  README.md  ARCHITECTURE.md  AGENTS.md  CLAUDE.md  WORKLOG.md
   calculation.
 - Every control's range and every list (sources, grid sizes, shapes, scenes)
   comes from `pinhole.api.init`, so the window holds no numbers of its own.
-  The button methods (`computePsf`, `runSweep`, `renderScene`,
-  `chooseShapeFile`, `chooseImageFile`, `openInOiWindow`) are public, so tests can call them; each keeps its last
+  The button methods (`computePsf`, `runSweep`, `runDistanceSweep`,
+  `clearDistance`, `renderScene`, `chooseShapeFile`, `chooseImageFile`,
+  `openInOiWindow`) are public, so tests can call them; each keeps its last
   result (`LastPsf`, …) and the last error message (`LastError`).
+- The Best vs distance tab is the one place where the window keeps earlier
+  results on screen: each run adds its shape's best-D curve, so shapes can
+  be compared, until *Clear*. That is drawing only; every number on it is a
+  field of some `pinhole.api.bestVsDistanceCase` result, unchanged. An error
+  clears the whole tab, earlier curves included, so nothing stale stays
+  beside the message. The x axis is the returned vergence 1/d, so an
+  object at infinity sits at 0 on a linear axis.
 - Reference lines (crossover, Rayleigh, best diameter) are named in legends,
   because `xline` labels do not render on log axes.
 - Backend and frontend, in one MATLAB process:
@@ -112,6 +123,7 @@ Makefile  README.md  ARCHITECTURE.md  AGENTS.md  CLAUDE.md  WORKLOG.md
   | PSF and MTF | Compute PSF and theory | `pinhole.api.psfCase` |
   | Theory | the same button | `pinhole.api.theoryCurves` |
   | Sweep | Run sweep | `pinhole.api.sweepCase` |
+  | Best vs distance | Run (Clear empties the tab) | `pinhole.api.bestVsDistanceCase` (a diameter sweep at each object distance, through `pinhole.sweep`) |
   | Render | Render scene (Choose image... picks the file for the "image-file" scene) | `pinhole.api.renderCase` |
   | Best diameters | shown at startup | `pinhole.api.bestTable` (reads `results/bestDiameters.csv`) |
 
@@ -213,8 +225,9 @@ Makefile  README.md  ARCHITECTURE.md  AGENTS.md  CLAUDE.md  WORKLOG.md
   orientation of an off-center hole through both the PSF and `renderScene`,
   a disk drawn in a file against the built-in circle, and the file rules.
 - `test_api.m` checks each `pinhole.api` function's output in display units
-  against closed forms and published values (the 229 µm headline, the
-  slanted-edge cross-check), so a wrong unit conversion fails, and checks
+  against closed forms and published values (the 229 µm headline, the best
+  diameters at 0.1 m, 0.25 m and infinity, the slanted-edge cross-check),
+  so a wrong unit conversion fails, and checks
   that bad input is rejected with the right error identifier.
 - `test_app.m` creates the Explorer with its window hidden (this works under
   `matlab -batch`), sets controls and calls the button methods, then checks
@@ -263,7 +276,7 @@ While developing:
 - `shape-check`: check a shape image against the rules (`SHAPE_FILE=...`).
 - `shape-template`: write `shapes/template.png` and an example shape.
 - `screenshots`: save a picture of each Explorer tab in
-  `figures/explorer-*.png` (opens a window for about a minute).
+  `figures/explorer-*.png` (opens a window for about two minutes).
 - `reference`: run the independent reference checks in `validation/`, with
   only base MATLAB on the path.
 - `push`: push the current branch to `origin`. Refuses `main` (which changes

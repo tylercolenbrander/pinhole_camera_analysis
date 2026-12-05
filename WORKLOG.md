@@ -651,6 +651,77 @@ sweeps the object distance, to find the optimal distance for different pinhole s
 
 **Actions.**
 - Created branch `feature/distance-sweep` from `main` (`main` was clean at 3ac5e5f).
+- *Tests first.*
+  - `test_api`: 4 tests for the new function, run before it existed (all 4 failed).
+    - It reproduces the published best D at 0.1 m, 0.25 m and infinity
+      (`results/bestDiameters.csv`).
+    - Its closed forms are right in µm.
+    - Each distance's row equals `sweepCase` at that distance.
+    - A range that misses the optimum gives NaN plus advice.
+    - Bad input and too many PSFs are rejected with error identifiers.
+  - `test_app`: the plot equals the api result, the shape overlay works, Clear works, and an
+    error clears the tab. Limits checks for the new controls.
+  - `test_app_gui`: clicking Clear.
+  - My first versions had two mistakes, both fixed: a name=value call mixed with a cell
+    expansion (a MATLAB syntax error), and an expected label "circle" (the description is
+    "Circle").
+- *Backend.*
+  - `pinhole.api.bestVsDistanceCase` calls `pinhole.sweep` with a vector of distances, the
+    same code the scripts use. No new physics.
+  - The mono/broadband dispatch that `sweepCase` had is now the private helper
+    `sweepMetrics`, shared by both functions, so there is no copy.
+  - `limits.m` gains `NDistances` (2-10) and caps on distances x diameters: 200 PSFs mono,
+    60 broadband.
+  - Infinite range ends are refused (`pinhole:api:outOfRange`) in favor of
+    `IncludeInfinity`.
+  - The function returns `bestAtEdge` and a ready-to-show `message`, so the window does no
+    counting of its own.
+- *Unit check (AGENTS.md).* Planted a bug, best D reported in mm instead of µm. The published
+  values test failed (0.1865 against 186.5); reverted.
+- *Window.*
+  - A new tab, **Best vs distance**, between Sweep and Render (`buildDistanceTab.m`,
+    `drawDistance.m`; `runDistanceSweep` and `clearDistance` in `Explorer.m`).
+  - Left plot: best D (MTF50) against 1/d, one curve per run, labeled by shape, plus the
+    circle's crossover for the latest run.
+  - Right plot: MTF50 against D at each distance, latest run only.
+  - After looking at the first screenshot I changed two things: the black reference line was
+    invisible in the dark theme (now gray), and the legend read "0.316228 m" and "Inf m" (now
+    "0.316 m" and "infinity").
+- *Docs.*
+  - README: a "Best diameter against object distance" section with steps and a screenshot.
+  - ARCHITECTURE: the api list, the private helpers, the panel table, the overlay rule, the
+    tests.
+  - `s_explorerScreenshots.m`: runs the new tab for the circle and the slit, and saves
+    `figures/explorer-distance.png`.
+- Commits on `feature/distance-sweep`: bc24e00 (worklog plan), d58f928 (backend), d55dc49
+  (window), 98cdb5a (drawing fix and screenshots), then docs and this worklog.
+  Not pushed.
+
+**Verified.**
+- `make verify`: lint clean, 57 tests passed (51 before plus 4 `test_api` and 2 `test_app`).
+- `make test-gui`: 6 passed.
+- `make screenshots` (1 min 53 s, including two default best-vs-distance runs and the other
+  tabs).
+- I looked at `figures/explorer-distance.png` on Windows 11, dark theme.
+
+**First result** (L = 50 mm, 550 nm, 50-600 µm in 15 steps, read from the screenshot).
+
+| Shape | Best D at 0.1 m | Best D at infinity | Ratio |
+|---|---|---|---|
+| Circle | ~186 µm | ~229 µm | 0.81 |
+| Vertical slit (enclosing D, average MTF50) | ~334 µm | ~405 µm | 0.82 |
+
+- Both shrink by about the factor of the circle's closed form, sqrt(1/(1 + L/d)) = 0.82 at
+  0.1 m.
+- Not yet checked: whether that holds for the other shapes.
+
+**Not verified.**
+- The time of one default run on its own. The README says "under a minute", from the
+  screenshot run.
+- Broadband runs in the window.
+- Other shapes than circle, square (tests) and slit (screenshot).
+- The light theme, and macOS/Linux.
+- Typing into the new fields with real clicks (the GUI test only presses Clear).
 
 ## Results
 
@@ -742,6 +813,12 @@ L = 50 mm. Diameters in µm. Theory columns for the broadband rows use 555 nm. T
   scene with objects at several depths. (The user's own image is done: scene "image-file".)
   Possible follow-ups: honor the EXIF rotation of phone photos; accept ISETCam
   multispectral scene files (`.mat`) for real radiance instead of display RGB.
+- **Best vs distance: next steps** (tab built on `feature/distance-sweep`, see 2026-12-04/05).
+  - Try it in the window with your shapes, and with broadband light.
+  - Decide whether it should also plot the best D along x and y. They are returned already,
+    and matter for the slit and bar.
+  - Check whether every shape's best D shrinks by the circle's factor sqrt(1/(1 + L/d)).
+  - Time one default run on its own.
 - **Long computations.** A broadband sweep takes minutes and blocks MATLAB while it runs; the
   window shows a progress dialog. Consider making it cancelable (checked between diameters in
   `pinhole.sweep`) and caching results for inputs already computed.
