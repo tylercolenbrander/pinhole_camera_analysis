@@ -40,6 +40,9 @@ function [wvf, info] = createWvf(D, L, dObj, waveNM, opts)
 %                    overrides Shape and ShapeFile (saves re-reading a
 %                    file in a sweep)
 %     Compute      - Compute the pupil function and PSF (true)
+%     MediumIndex  - Refractive index n of the medium filling the whole
+%                    light path, object to image (1, air; water about
+%                    1.34).  See "Water" below.
 %
 %   Outputs
 %     wvf  - ISETCam wavefront struct (computed if Compute is true).  The
@@ -59,6 +62,16 @@ function [wvf, info] = createWvf(D, L, dObj, waveNM, opts)
 %   (pinhole:createWvf:grid otherwise).
 %   Condition (b) also keeps the defocus phase from aliasing in the pupil.
 %
+%   Water.  In a medium of index n the Fresnel field on the image plane is
+%   FT[P(xi) exp(i*pi*n*xi^2*(1/L + 1/dObj)/lambda)] at frequency
+%   n*x/(lambda*L).  That is the vacuum calculation with the distances
+%   L/n and dObj/n, at the same image-plane position x.  So the wvf is
+%   built with those reduced distances and the vacuum wavelengths (the
+%   light spectra keep their meaning), and the PSF comes out on the real
+%   image plane, in meters.  This does not hold for ISETCam's scene
+%   rendering, which sets the image size from the focal length; see
+%   pinhole.renderScene.
+%
 %   See also pinhole.theory, pinhole.psfMetrics, wvfCreate, wvfCompute.
 
 arguments
@@ -73,7 +86,12 @@ arguments
     opts.ShapeFile    (1,1) string = ""
     opts.Aperture     struct = struct([])
     opts.Compute      (1,1) logical = true
+    opts.MediumIndex  (1,1) double {mustBeGreaterThanOrEqual(opts.MediumIndex, 1)} = 1
 end
+
+% Reduced distances: the vacuum calculation that equals the one in the medium.
+L    = L / opts.MediumIndex;
+dObj = dObj / opts.MediumIndex;
 
 N      = opts.NPixels;
 lamMax = max(waveNM) * 1e-9;           % m

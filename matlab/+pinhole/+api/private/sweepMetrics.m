@@ -13,7 +13,7 @@ function [vals, best, res, thWave] = sweepMetrics(D, L, dObj, opts)
 %     L    - Pinhole-to-image distance (m)
 %     dObj - Object distances (m), Inf allowed
 %     opts - Struct with Source, Wavelength_nm, Shape, ShapeFile, NPixels,
-%            PupilSamples (already validated by the caller)
+%            PupilSamples, MediumIndex (already validated by the caller)
 %
 %   Outputs
 %     vals   - Metric arrays vals.<metric>(iD, iObj) (pinhole.sweep units)
@@ -25,7 +25,8 @@ function [vals, best, res, thWave] = sweepMetrics(D, L, dObj, opts)
 
 [waves, thWave] = pinhole.api.light(opts.Source, opts.Wavelength_nm);
 common = {'NPixels', opts.NPixels, 'PupilSamples', opts.PupilSamples, ...
-    'Shape', opts.Shape, 'ShapeFile', opts.ShapeFile, 'Verbose', false};
+    'Shape', opts.Shape, 'ShapeFile', opts.ShapeFile, 'Verbose', false, ...
+    'MediumIndex', opts.MediumIndex};
 if opts.Source == "mono"
     res = pinhole.sweep(D, L, dObj, 'Waves', waves, 'MonoWaves', waves, ...
         'Sources', {}, common{:});

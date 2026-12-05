@@ -18,7 +18,7 @@ function out = bestVsDistanceCase(opts)
 %                        every distance. Default 50-600.
 %     NDiameters       - Number of log-spaced diameters. Default 15.
 %     ImageDistance_mm, Source, Wavelength_nm, Shape, ShapeFile, NPixels,
-%     PupilSamples     - as in pinhole.api.psfCase
+%     PupilSamples, MediumIndex - as in pinhole.api.psfCase
 %   Distances x diameters is limited to limits().DistanceMaxPsfs
 %   (BroadbandMaxDistancePsfs for broadband light).
 %
@@ -39,7 +39,7 @@ function out = bestVsDistanceCase(opts)
 %     crossover_um, oneFresnelZone_um - Closed forms for a circle at each
 %                         distance, at the theory wavelength (row)
 %     rayleigh_um       - Rayleigh's rule (does not depend on distance)
-%     theoryWavelength_nm
+%     theoryWavelength_nm, mediumIndex
 %     shape             - description, image, openFraction (see
 %                         pinhole.api.sweepCase)
 %
@@ -64,6 +64,7 @@ arguments
     opts.NPixels          (1,1) double {mustBeChoice(opts.NPixels, [256 512 1024 2048], "NPixels")} = 1024
     opts.PupilSamples     (1,1) double {mustBeWithin(opts.PupilSamples, "PupilSamples")} = 128
     opts.ShapeFile        (1,1) string {mustBeMaskFile} = ""
+    opts.MediumIndex      (1,1) double {mustBeWithin(opts.MediumIndex, "MediumIndex")} = 1
 end
 lim = limits();
 if ~isfinite(opts.ObjectDistanceMin_m) || ~isfinite(opts.ObjectDistanceMax_m)
@@ -121,11 +122,12 @@ out.best.axialGain_um = reshape(best.axialGain, 1, []) * 1e6;
 out.bestAtEdge        = isnan(out.best.mtf50_um);
 out.message           = edgeMessage(out.bestAtEdge, dObj);
 
-t = theoryDisplay(pinhole.theory(1, L, dObj, thWave), thWave);
+t = theoryDisplay(pinhole.theory(1, L, dObj, thWave, MediumIndex=opts.MediumIndex), thWave);
 out.crossover_um        = t.crossover_um;
 out.oneFresnelZone_um   = t.oneFresnelZone_um;
 out.rayleigh_um         = t.rayleigh_um;
 out.theoryWavelength_nm = thWave;
+out.mediumIndex         = opts.MediumIndex;
 shape = shapeDisplay(ap, NaN);
 out.shape = struct('description', shape.description, 'image', shape.image, ...
     'openFraction', shape.openFraction);

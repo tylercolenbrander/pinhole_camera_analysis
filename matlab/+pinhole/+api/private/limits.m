@@ -13,6 +13,8 @@ function lim = limits()
 %     ImageDistance_mm   - Pinhole-to-image distance L
 %     ObjectDistance_m   - Object distance (Inf, at infinity, also allowed)
 %     Wavelength_nm      - Wavelength for monochromatic light
+%     MediumIndex        - Refractive index of the medium filling the light
+%                          path (1 air, about 1.34 seawater)
 %     PupilSamples       - Minimum samples across the pinhole
 %     NDiameters         - Diameters in a sweep
 %     NDistances         - Object distances in a best-vs-distance sweep
@@ -47,6 +49,7 @@ lim.TheoryDiameter_um     = [1 10000];
 lim.ImageDistance_mm      = [1 1000];
 lim.ObjectDistance_m      = [0.02 1e6];
 lim.Wavelength_nm         = [380 780];
+lim.MediumIndex           = [1 1.6];
 lim.PupilSamples          = [32 512];
 lim.NDiameters            = [5 41];
 lim.NDistances            = [2 10];

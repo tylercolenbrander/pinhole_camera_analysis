@@ -32,6 +32,33 @@ tc.verifyEqual(t.crossoverD / sqrt(lambda*L), sqrt(2.44), 'RelTol', 1e-12);
 tc.verifyEqual(t.rayleighD  / sqrt(lambda*L), 1.9,        'RelTol', 1e-12);
 end
 
+%% Water (a medium of refractive index n)
+
+function testTheoryInWaterUsesWavelengthInMedium(tc)
+% In a medium of index n the wavelength is lambda/n: the Airy diameter
+% shrinks by n, every sqrt(lambda L) diameter by sqrt(n); the geometric
+% blur does not change.
+L = tc.TestData.L; n = 1.34;
+air   = pinhole.theory(2e-4, L, 1, 550);
+water = pinhole.theory(2e-4, L, 1, 550, MediumIndex=n);
+tc.verifyEqual(water.airyDiam,   air.airyDiam / n,         'RelTol', 1e-12);
+tc.verifyEqual(water.rayleighD,  air.rayleighD / sqrt(n),  'RelTol', 1e-12);
+tc.verifyEqual(water.crossoverD, air.crossoverD / sqrt(n), 'RelTol', 1e-12);
+tc.verifyEqual(water.peakGainD,  air.peakGainD / sqrt(n),  'RelTol', 1e-12);
+tc.verifyEqual(water.geomBlur,   air.geomBlur,             'RelTol', 1e-12);
+tc.verifyEqual(water.fresnelNum, air.fresnelNum * n,       'RelTol', 1e-12);
+end
+
+function testAiryLimitInWater(tc)
+% The wavefront model in water: the Airy EE50 at wavelength lambda/n, on
+% the real image plane (meters).
+L = tc.TestData.L; D = 30e-6; n = 1.34; lambdaWater = 550e-9 / n;
+[wvf, info] = pinhole.createWvf(D, L, Inf, 550, MediumIndex=n);
+m = pinhole.psfMetrics(wvfGet(wvf, 'psf'), info.dx, D);
+v50 = fzero(@(v) 0.5 - besselj(0,v)^2 - besselj(1,v)^2, 1.6);
+tc.verifyEqual(m.ee50, 2 * v50 * lambdaWater * L / (pi * D), 'RelTol', 0.03);
+end
+
 %% Wavefront model limits
 
 function testAiryLimit(tc)

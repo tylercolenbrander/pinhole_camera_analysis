@@ -191,6 +191,48 @@ tc.verifyEqual(out.effectiveDistance_mm, 1/(1/L + 1/dObj) * 1e3, 'RelTol', 1e-12
 tc.verifyEqual(out.crossover_um, sqrt(2.44*lambda*L/(1 + L/dObj)) * 1e6, 'RelTol', 1e-9);
 end
 
+%% Water (MediumIndex)
+
+function testWaterInTheoryCurvesAndPsfCase(tc)
+% MediumIndex n: the closed forms use the wavelength in water, lambda/n,
+% and stay in um; the PSF shrinks with it.
+L = tc.TestData.L_mm * 1e-3; n = 1.34; lambdaW = tc.TestData.lambda / n;
+th = pinhole.api.theoryCurves(DiameterMin_um=20, DiameterMax_um=2000, NPoints=20, ...
+    MediumIndex=n);
+tc.verifyEqual(th.airyDiameter_um, 2.44*lambdaW*L ./ (th.diameters_um*1e-6) * 1e6, 'RelTol', 1e-9);
+tc.verifyEqual(th.rayleigh_um, 1.9*sqrt(lambdaW*L) * 1e6, 'RelTol', 1e-9);
+tc.verifyEqual(th.mediumIndex, n);
+
+out = pinhole.api.psfCase(Diameter_um=30, MediumIndex=n);
+v50 = fzero(@(v) 0.5 - besselj(0,v)^2 - besselj(1,v)^2, 1.6);
+tc.verifyEqual(out.metrics.ee50_um, 2*v50*lambdaW*L/(pi*30e-6) * 1e6, 'RelTol', 0.03);
+tc.verifyEqual(out.theory.crossover_um, sqrt(2.44*lambdaW*L) * 1e6, 'RelTol', 1e-9);
+cutoff = 30e-6 / (lambdaW * L) * 1e-3;              % diffraction cutoff in water, cyc/mm
+tc.verifyGreaterThan(max(out.mtf.freq_cyc_per_mm), 1.1 * cutoff);
+end
+
+function testWaterInSweeps(tc)
+% The best diameter scales as sqrt(lambda/n): 229.1 um in air becomes
+% 229.1/sqrt(1.34) = 197.9 um in water (L = 50 mm, 550 nm, infinity).
+n = 1.34;
+out = pinhole.api.sweepCase(DiameterMin_um=130, DiameterMax_um=300, NDiameters=11, MediumIndex=n);
+tc.verifyEqual(out.best.mtf50_um, 229.1/sqrt(n), 'RelTol', 0.03);
+tc.verifyEqual(out.mediumIndex, n);
+far = pinhole.api.bestVsDistanceCase(ObjectDistanceMin_m=1, ObjectDistanceMax_m=2, ...
+    NDistances=2, IncludeInfinity=true, DiameterMin_um=130, DiameterMax_um=300, ...
+    NDiameters=9, MediumIndex=n);
+tc.verifyEqual(far.best.mtf50_um(end), 229.1/sqrt(n), 'RelTol', 0.03);
+tc.verifyEqual(far.mediumIndex, n);
+end
+
+function testWaterRangeAndRender(tc)
+tc.verifyError(@() pinhole.api.psfCase(MediumIndex=0.9), 'pinhole:api:outOfRange');
+tc.verifyError(@() pinhole.api.psfCase(MediumIndex=2), 'pinhole:api:outOfRange');
+tc.verifyError(@() pinhole.api.renderCase(MediumIndex=1.34), 'pinhole:api:invalidInput');
+info = pinhole.api.init();
+tc.verifyEqual(info.limits.MediumIndex, [1 1.6]);
+end
+
 %% renderCase
 
 function testRenderCaseGeometryAndEdgeCheck(tc)

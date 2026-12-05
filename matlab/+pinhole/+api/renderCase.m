@@ -18,6 +18,10 @@ function out = renderCase(opts)
 %                        Used only with "image-file".
 %     Diameter_um, ImageDistance_mm, ObjectDistance_m, Shape, ShapeFile -
 %                        as in pinhole.api.psfCase
+%     MediumIndex      - Must be 1 (air). ISETCam sets the image size from
+%                        the focal length, so the reduced-distance trick
+%                        pinhole.createWvf uses for water would shrink the
+%                        image; rendering in water is not supported.
 %
 %   Output struct out
 %     image          - Rendered optical image, sRGB uint8 rows x cols x 3
@@ -53,6 +57,11 @@ arguments
     opts.ImageRows        (1,1) double = 384
     opts.ImageFile        (1,1) string {mustBeImageFile} = ""
     opts.ShapeFile        (1,1) string {mustBeMaskFile} = ""
+    opts.MediumIndex      (1,1) double {mustBeWithin(opts.MediumIndex, "MediumIndex")} = 1
+end
+if opts.MediumIndex ~= 1
+    error('pinhole:api:invalidInput', ['Rendering a scene works in air only (MediumIndex 1). ' ...
+        'Set the medium index to 1 to render; the PSF, sweep and theory tabs handle water.']);
 end
 mustBeChoice(opts.Scene, pinhole.makeScene("list"), "Scene");
 lim = limits();

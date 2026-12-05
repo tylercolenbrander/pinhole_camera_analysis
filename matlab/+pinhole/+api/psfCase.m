@@ -20,6 +20,10 @@ function out = psfCase(opts)
 %                        BMP or TIFF; see pinhole.aperture for the rules)
 %     NPixels          - Grid samples per side: 256, 512, 1024 (default), 2048
 %     PupilSamples     - Minimum samples across the pinhole. Default 128.
+%     MediumIndex      - Refractive index of the medium filling the whole
+%                        light path (1, air, default; seawater 1.34).
+%                        Wavelengths stay vacuum values; the optics use
+%                        lambda/n.
 %
 %   Output struct out
 %     metrics  - mtf50_cyc_per_mm (orientation-averaged), mtf50x_cyc_per_mm
@@ -41,7 +45,8 @@ function out = psfCase(opts)
 %                openFraction, openArea_um2, equalAreaDiameter_um,
 %                minOpening_um (see shapeDisplay)
 %     sampling - dx_um, pupilSamples, nPixels, defocus_diopters
-%     wavelengths_nm - The wavelengths computed
+%     wavelengths_nm - The wavelengths computed (vacuum values)
+%     mediumIndex    - The MediumIndex used
 %
 %   Errors: pinhole:api:outOfRange, :invalidChoice, :invalidInput,
 %   :fileNotFound, :unsupportedFile, :unreadableImage, :shapeSampling, and
@@ -59,7 +64,9 @@ arguments
     opts.NPixels          (1,1) double {mustBeChoice(opts.NPixels, [256 512 1024 2048], "NPixels")} = 1024
     opts.PupilSamples     (1,1) double {mustBeWithin(opts.PupilSamples, "PupilSamples")} = 128
     opts.ShapeFile        (1,1) string {mustBeMaskFile} = ""
+    opts.MediumIndex      (1,1) double {mustBeWithin(opts.MediumIndex, "MediumIndex")} = 1
 end
+n = opts.MediumIndex;
 ap = loadShape(opts.Shape, opts.ShapeFile, opts.PupilSamples);
 checkBroadband(opts.Source, opts.NPixels);
 
@@ -70,7 +77,7 @@ dObj = opts.ObjectDistance_m;
 
 [waves, thWave] = pinhole.api.light(opts.Source, opts.Wavelength_nm);
 [wvf, info] = pinhole.createWvf(D, L, dObj, waves, ...
-    NPixels=opts.NPixels, PupilSamples=opts.PupilSamples, Aperture=ap);
+    NPixels=opts.NPixels, PupilSamples=opts.PupilSamples, Aperture=ap, MediumIndex=n);
 
 if opts.Source == "mono"
     psf = wvfGet(wvf, 'psf', opts.Wavelength_nm);
@@ -88,10 +95,10 @@ out.metrics.ee50_um          = m.ee50 * 1e6;
 out.metrics.peakGain         = m.peakGain;
 out.metrics.axialGain        = m.axialGain;
 out.metrics.peakNorm_per_mm2 = m.peakNorm * 1e-6;
-out.theory = theoryDisplay(pinhole.theory(D, L, dObj, thWave), thWave);
+out.theory = theoryDisplay(pinhole.theory(D, L, dObj, thWave, MediumIndex=n), thWave);
 
 % --- PSF display image ----------------------------------------------------
-tMax = pinhole.theory(D, L, dObj, max(waves));
+tMax = pinhole.theory(D, L, dObj, max(waves), MediumIndex=n);
 n    = size(psf, 1);
 c    = floor(n/2) + 1;
 half = 1.5 * max(tMax.geomBlur, tMax.airyDiam / ap.minWidthFraction);   % narrowest opening
@@ -106,7 +113,7 @@ out.psf.image = img / max(img(:));
 out.psf.x_um  = k * info.dx * 1e6;
 
 % --- MTF ------------------------------------------------------------------
-cutoff = D / (min(waves)*1e-9 * L) * 1e-3;         % cyc/mm
+cutoff = D / (min(waves)*1e-9 / n * L) * 1e-3;     % cyc/mm, wavelength in the medium
 keep   = m.freq <= 1.2 * cutoff;
 out.mtf.freq_cyc_per_mm = reshape(m.freq(keep), 1, []);
 out.mtf.values          = reshape(m.mtf(keep), 1, []);
@@ -119,4 +126,5 @@ out.sampling.pupilSamples     = info.pupilSamples;
 out.sampling.nPixels          = opts.NPixels;
 out.sampling.defocus_diopters = info.defocusDiopters;
 out.wavelengths_nm = waves;
+out.mediumIndex    = n;
 end
