@@ -624,6 +624,34 @@ Planted bugs, all caught and reverted:
   download pages and installer screens as of today, the winget alternative, and the macOS
   and Linux steps. Nothing was installed on this host.
 
+## 2026-12-04/05: Best diameter against object distance (branch `feature/distance-sweep`)
+
+**Request.** The user asked for a sweep in the app that keeps every other parameter fixed and
+sweeps the object distance, to find the optimal distance for different pinhole shapes.
+
+**Discussion before any change.**
+- I pointed out that with D and L fixed, the image only gets blurrier as the object comes
+  closer: the geometric blur D(1 + L/dObj) and the defocus term both grow. So image-space
+  sharpness is best at infinity, the end of any range, and a literal sweep finds no optimum.
+- I first suggested object-space resolution (image blur divided by the magnification L/dObj)
+  as a metric with a real optimum. The user asked what that means ("doesn't the object stay
+  constant?"). Explained: the object is the same, but its image shrinks as it moves away,
+  so the same blur on the sensor covers more of the object. **Correction of my own
+  suggestion:** working it through, object-space blur (about D + D dObj/L + 2.44 lambda
+  dObj/D) only grows with distance, so it has no interior optimum either; it is best as
+  close as possible. Neither measure gives an "optimal distance" at fixed D.
+- Where a real optimum exists: the **best D for each object distance** (it shrinks as the
+  object comes closer, roughly sqrt(lambda Leff)), and it differs by shape.
+- Options offered: (1) best D against object distance, per shape; (2) metrics against
+  distance at fixed D; (3) both. **User chose option 1.**
+- Plan approved with: a new tab "Best vs distance"; each run adds its shape's best-D curve
+  to the plot until **Clear** is pressed (overlay, to compare shapes); defaults 0.1-10 m in
+  5 distances plus infinity, 50-600 um in 15 diameters, mono 550 nm; a cap on total PSFs,
+  smaller for broadband light.
+
+**Actions.**
+- Created branch `feature/distance-sweep` from `main` (`main` was clean at 3ac5e5f).
+
 ## Results
 
 L = 50 mm. Diameters in µm. Theory columns for the broadband rows use 555 nm. The full table is in
