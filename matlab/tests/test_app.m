@@ -28,6 +28,7 @@ classdef test_app < matlab.unittest.TestCase
             tc.verifyEqual(a.ImageDistanceField.Limits, info.limits.ImageDistance_mm);
             tc.verifyEqual(a.ObjectDistanceField.Limits, info.limits.ObjectDistance_m);
             tc.verifyEqual(a.WavelengthField.Limits, info.limits.Wavelength_nm);
+            tc.verifyEqual(a.MediumIndexField.Limits, info.limits.MediumIndex);
             tc.verifyEqual(a.PupilSamplesField.Limits, info.limits.PupilSamples);
             tc.verifyEqual(a.SweepCountField.Limits, info.limits.NDiameters);
             tc.verifyEqual(a.DistanceMinField.Limits, info.limits.ObjectDistance_m);
@@ -117,6 +118,20 @@ classdef test_app < matlab.unittest.TestCase
             tc.verifyEqual(mtf.YData, expected.mtf.values);
             alongX = findobj(a.MtfAxes, 'Type', 'line', 'DisplayName', 'Along x (vertical lines)');
             tc.verifyEqual(alongX.YData, expected.mtf.valuesX);
+        end
+
+        function waterIsPassedOnAsTyped(tc)
+            % The medium index goes to the backend unchanged; rendering
+            % refuses water and leaves no image beside the message.
+            a = tc.App;
+            a.MediumIndexField.Value = 1.34;
+            a.computePsf();
+            tc.verifyEqual(a.LastError, "");
+            tc.verifyEqual(a.LastPsf, pinhole.api.psfCase(Diameter_um=229, MediumIndex=1.34));
+            tc.verifyEqual(a.LastTheory, pinhole.api.theoryCurves(MediumIndex=1.34));
+            a.renderScene();
+            tc.verifySubstring(a.LastError, "air only");
+            tc.verifyEmpty(findobj(a.RenderAxes, 'Type', 'image'));
         end
 
         function theoryPlotsExactlyTheApiResult(tc)

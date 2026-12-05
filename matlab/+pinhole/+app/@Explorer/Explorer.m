@@ -45,6 +45,7 @@ classdef Explorer < handle
         ObjectDistanceField
         SourceDrop
         WavelengthField
+        MediumIndexField
         ShapeDrop
         ChooseShapeButton
         ShapeFileLabel
@@ -190,7 +191,8 @@ classdef Explorer < handle
                     "DiameterMin_um", app.DistanceDiamMinField.Value, ...
                     "DiameterMax_um", app.DistanceDiamMaxField.Value, ...
                     "NDiameters", app.DistanceDiamCountField.Value, ...
-                    "ImageDistance_mm", app.ImageDistanceField.Value}, ...
+                    "ImageDistance_mm", app.ImageDistanceField.Value, ...
+                    "MediumIndex", app.MediumIndexField.Value}, ...
                     app.lightInputs, app.gridInputs];
                 result = pinhole.api.bestVsDistanceCase(args{:});
             catch err
@@ -305,14 +307,15 @@ classdef Explorer < handle
     % ---------------------------------------------------------------------
     methods (Access = private)
         function args = geometryInputs(app)
-            %GEOMETRYINPUTS Image and object distance, as typed.
+            %GEOMETRYINPUTS Image and object distance and the medium, as typed.
             if app.InfinityCheck.Value
                 objectDistance = Inf;     % "at infinity" is the input itself
             else
                 objectDistance = app.ObjectDistanceField.Value;
             end
             args = {"ImageDistance_mm", app.ImageDistanceField.Value, ...
-                "ObjectDistance_m", objectDistance};
+                "ObjectDistance_m", objectDistance, ...
+                "MediumIndex", app.MediumIndexField.Value};
         end
 
         function args = lightInputs(app)
