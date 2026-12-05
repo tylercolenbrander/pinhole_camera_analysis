@@ -726,6 +726,12 @@ sweeps the object distance, to find the optimal distance for different pinhole s
     is "mask-file".
   - ARCHITECTURE explains the two forms of a name.
   - Checks: `make verify` 57 passed; `make test-gui` 6 passed.
+  - `make screenshots` reran without hanging (all 7 saved). I looked at
+    `explorer-distance.png` and `explorer-shape.png` on Windows 11, dark theme. The dropdown,
+    legend and titles say "Circle" and "Slit-vertical", and the reference line has its new
+    label. These captures are 1280 px wide; the earlier ones were 1920. Probably the display
+    scaling at capture time; not investigated.
+  - Pushed with `make push` (user asked).
   - Not redone, at the user's choice: the analysis figures. The committed slit figures still
     say "slit-vertical" in their titles until `make figures SHAPE=slit-vertical` is rerun.
 
