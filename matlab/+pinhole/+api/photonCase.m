@@ -9,7 +9,7 @@ function out = photonCase(opts)
 %   pinhole can detect above photon noise (pinhole.photonLimit) and the
 %   diameter that makes it finest.  The MTFs do not depend on the light,
 %   so many light levels cost one set of MTFs.  The defaults are the eye
-%   of Nautilus (pinhole.nautilus); some of them are provisional.
+%   of Nautilus (pinhole.nautilus); some of them are estimates.
 %
 %   The MTFs come from pinhole.pupilMTF, not from the wavefront grid that
 %   pinhole.api.psfCase and sweepCase use: a pinhole of a few mm a few mm

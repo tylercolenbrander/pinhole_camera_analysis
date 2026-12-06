@@ -9,8 +9,9 @@
 % Animal Eyes), and compares it with the pupils Nautilus uses at the
 % depths where it lives by day, and with its measured acuity.
 %
-% Several inputs are provisional (pinhole.nautilus lists them).  Most of
-% them only scale the photon count, so an error in one slides the curves
+% Several inputs are estimates, not Nautilus measurements; the script
+% starts by printing where every value came from (pinhole.nautilus's
+% basis lines) and how each estimate was made.  Most estimates only scale the photon count, so an error in one slides the curves
 % along the light axis without changing their shape.  The script prints
 % how far a factor of 2 in each of them moves the results.
 %
@@ -48,6 +49,10 @@ fprintf('Nautilus: L = %.1f mm, n = %.2f, %d nm, pupil %.1f-%.1f mm\n', ...
     p.imageDistance*1e3, p.mediumIndex, p.wavelength, p.pupilRange*1e3);
 fprintf('  receptor %.2f um (from %.0f per mm^2), pigment bandwidth %.1f nm\n', ...
     p.receptorDiameter*1e6, p.receptorDensity*1e-6, p.bandwidth);
+fprintf('\nWhere the values come from (measured, calculated or estimate):\n');
+for f = string(fieldnames(p.basis)).'
+    fprintf('  %-22s %s\n', f, p.basis.(f));
+end
 base  = pinhole.api.photonCase(range{:}, ideal{:});
 natural = pinhole.api.photonCase(range{:}, realistic{:});
 air   = pinhole.api.photonCase(range{:}, ideal{:}, MediumIndex=1);
@@ -65,7 +70,7 @@ end
 fprintf('  Nautilus pupil: %.0f-%.0f um\n', pupil_um);
 
 %% Acuity check (Muntz & Raj 1984: 5.5-11.25 degrees)
-% Not a test: several inputs are provisional.  It shows whether the model
+% Not a test: several inputs are estimates.  It shows whether the model
 % lands in the right range.
 % The lamp file should be CIE F2, whose color temperature is 4230 K.
 fprintf('\nAcuity at the drum light (%.0f cd/m^2, %s, %.0f K: %.2f lit), minimum separable angle:\n', ...
@@ -81,7 +86,7 @@ end
 fprintf('  measured: %.2f-%.2f deg (Muntz & Raj estimate about 6.5 deg for a 1 mm pupil)\n', ...
     p.measuredAcuity);
 
-%% Sensitivity to the provisional values
+%% Sensitivity to the estimates
 % Photons per receptor N grow with efficiency x integration time x
 % bandwidth x receptor area x radiance, and only k/(C sqrt(N)) matters, so
 % a factor of 2 in efficiency or integration time is log10(2) = 0.30 lit.
@@ -89,7 +94,7 @@ fprintf('  measured: %.2f-%.2f deg (Muntz & Raj estimate about 6.5 deg for a 1 m
 % by Kd z / ln(10); its range is the clear open ocean (0.017-0.033/m:
 % pure seawater to "tenfold every 70 m").
 kdRange = [0.017 0.033];
-fprintf('\nA factor of 2 in a provisional value moves the light by:\n');
+fprintf('\nA factor of 2 in an estimate moves the light by:\n');
 fprintf('  efficiency (transduction), integration time: %.2f lit each\n', log10(2));
 fprintf('  surface radiance: %.2f lit\n', log10(2));
 fprintf('Attenuation Kd %.3f/m, against %.3f-%.3f/m:\n', p.attenuation, kdRange);

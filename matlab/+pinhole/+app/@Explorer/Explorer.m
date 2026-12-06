@@ -293,7 +293,7 @@ classdef Explorer < handle
             app.SurfaceRadianceField.Value = n.SurfaceRadiance_lit;
             app.AttenuationField.Value = n.Attenuation_per_m;
             app.syncEnable();
-            app.StatusLabel.Text = "Nautilus values set (some are provisional; see the README).";
+            app.StatusLabel.Text = "Nautilus values set (some are estimates; see the README).";
         end
 
         function renderScene(app)

@@ -296,8 +296,11 @@ tc.verifyEqual(n.IntegrationTime_ms, p.integrationTime * 1e3, 'RelTol', 1e-12);
 tc.verifyEqual(n.Efficiency, p.efficiency, 'RelTol', 1e-12);
 tc.verifyEqual(n.Bandwidth_nm, p.bandwidth, 'RelTol', 1e-12);
 tc.verifyEqual(n.ReceptorDiameter_um, 8.03, 'AbsTol', 0.01);     % um, not m
-tc.verifyEqual(n.Provisional, ["Efficiency" "IntegrationTime_ms" ...
+tc.verifyEqual(n.Estimated, ["IntegrationTime_ms" "Efficiency" ...
     "SurfaceRadiance_lit" "Attenuation_per_m"]);
+tc.verifyTrue(startsWith(n.Basis.IntegrationTime_ms, "estimate:"));
+tc.verifyTrue(startsWith(n.Basis.ImageDistance_mm, "measured:"));
+tc.verifyTrue(contains(n.Basis.Efficiency, "transduction - estimate:"));
 tc.verifyEqual(n.MediumIndex, 1.34);
 tc.verifyEqual(n.Wavelength_nm, 465);
 tc.verifyEqual(n.DepthRanges_m, p.daytimeDepths);

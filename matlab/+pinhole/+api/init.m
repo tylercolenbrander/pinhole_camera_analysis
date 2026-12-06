@@ -22,7 +22,8 @@ function info = init()
 %                     pinhole.api inputs (ImageDistance_mm, MediumIndex,
 %                     Wavelength_nm, ReceptorDiameter_um, ...), plus
 %                     PupilRange_um, DepthRanges_m, MeasuredAcuity_deg and
-%                     Provisional (see pinhole.nautilus for the sources)
+%                     Basis and Estimated (where each value came from;
+%                     see pinhole.nautilus)
 %
 %   See also startup_pinhole, ieInitSession, pinhole.nautilus.
 

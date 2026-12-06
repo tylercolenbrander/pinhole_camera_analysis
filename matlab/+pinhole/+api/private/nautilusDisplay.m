@@ -12,9 +12,10 @@ function v = nautilusDisplay(name)
 %     ReceptorDiameter_um, IntegrationTime_ms, Efficiency, Bandwidth_nm,
 %     SurfaceRadiance_lit, Attenuation_per_m, DepthRanges_m,
 %     MeasuredAcuity_deg
-%     Provisional - Names of the fields with no Nautilus measurement behind
-%                   them (Efficiency is half measured: its transduction
-%                   part is provisional)
+%     Basis     - Struct, the same field names: where each value came from
+%                 (pinhole.nautilus's basis lines; Efficiency also lists the
+%                 values it is calculated from)
+%     Estimated - Names of the fields that are, or rest on, an estimate
 %
 %   See also pinhole.nautilus, pinhole.api.init, pinhole.api.photonCase.
 
@@ -22,20 +23,42 @@ arguments
     name (1,1) string = ""
 end
 p = pinhole.nautilus();
-s.ImageDistance_mm    = p.imageDistance * 1e3;
-s.PupilRange_um       = p.pupilRange * 1e6;
-s.MediumIndex         = p.mediumIndex;
-s.Wavelength_nm       = p.wavelength;
-s.ReceptorDiameter_um = p.receptorDiameter * 1e6;
-s.IntegrationTime_ms  = p.integrationTime * 1e3;
-s.Efficiency          = p.efficiency;
-s.Bandwidth_nm        = p.bandwidth;
-s.SurfaceRadiance_lit = p.surfaceLit;
-s.Attenuation_per_m   = p.attenuation;
-s.DepthRanges_m       = p.daytimeDepths;
-s.MeasuredAcuity_deg  = p.measuredAcuity;
-s.Provisional = ["Efficiency" "IntegrationTime_ms" ...
-    "SurfaceRadiance_lit" "Attenuation_per_m"];
+% Display name, value, and the pinhole.nautilus fields it comes from.
+map = {
+    "ImageDistance_mm",    p.imageDistance * 1e3,    "imageDistance"
+    "PupilRange_um",       p.pupilRange * 1e6,       "pupilRange"
+    "MediumIndex",         p.mediumIndex,            "mediumIndex"
+    "Wavelength_nm",       p.wavelength,             "wavelength"
+    "ReceptorDiameter_um", p.receptorDiameter * 1e6, ["receptorDiameter" "receptorDensity"]
+    "IntegrationTime_ms",  p.integrationTime * 1e3,  "integrationTime"
+    "Efficiency",          p.efficiency,             ["efficiency" "rhabdomLength" "absorptionCoefficient" "transduction"]
+    "Bandwidth_nm",        p.bandwidth,              "bandwidth"
+    "SurfaceRadiance_lit", p.surfaceLit,             "surfaceLit"
+    "Attenuation_per_m",   p.attenuation,            "attenuation"
+    "DepthRanges_m",       p.daytimeDepths,          "daytimeDepths"
+    "MeasuredAcuity_deg",  p.measuredAcuity,         "measuredAcuity"
+    };
+s = struct();
+basis = struct();
+estimated = strings(1, 0);
+for k = 1:size(map, 1)
+    field = map{k, 1};
+    from = map{k, 3};
+    s.(field) = map{k, 2};
+    lines = strings(1, numel(from));
+    for j = 1:numel(from)
+        lines(j) = p.basis.(from(j));
+    end
+    if numel(from) > 1
+        lines(2:end) = from(2:end) + " - " + lines(2:end);
+    end
+    basis.(field) = strjoin(lines, "; ");
+    if any(ismember(from, p.estimated))
+        estimated(end+1) = field; %#ok<AGROW> 12 fields
+    end
+end
+s.Basis = basis;
+s.Estimated = estimated;
 if name == ""
     v = s;
 else

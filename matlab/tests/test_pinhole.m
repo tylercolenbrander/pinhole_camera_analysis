@@ -336,6 +336,16 @@ tc.verifyEqual(p.efficiency, 0.4174, 'AbsTol', 1e-3);
 tc.verifyEqual(p.receptorDiameter, 8.03e-6, 'AbsTol', 0.01e-6);
 tc.verifyEqual(p.bandwidth, pinhole.pigmentBandwidth(465), 'RelTol', 1e-12);
 tc.verifyEqual(p.typicalPupil, 1e-3);
-tc.verifyTrue(all(isfield(p, p.provisional)));           % every provisional value exists
-tc.verifyFalse(any(ismember(["receptorDiameter" "bandwidth"], p.provisional)));
+% Every value says where it came from, as measured, calculated or estimate.
+values = setdiff(string(fieldnames(p)).', ["basis" "estimated"], 'stable');
+tc.verifyEqual(sort(string(fieldnames(p.basis)).'), sort(values));
+kinds = extractBefore(string(struct2cell(p.basis)).', ":");
+tc.verifyTrue(all(ismember(kinds, ["measured" "calculated" "estimate"])), ...
+    "Each basis line starts with measured:, calculated: or estimate:");
+tc.verifyEqual(sort(p.estimated), sort(["absorptionCoefficient" "transduction" ...
+    "integrationTime" "surfaceLit" "attenuation" "drumLamp"]));
+for f = p.estimated
+    tc.verifyGreaterThan(strlength(p.basis.(f)), 60, ...
+        "Estimate " + f + " should say how it was estimated");
+end
 end
