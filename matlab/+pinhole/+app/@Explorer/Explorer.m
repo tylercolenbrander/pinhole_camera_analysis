@@ -23,14 +23,17 @@ classdef Explorer < handle
     %     runDistanceSweep - Best diameter at each of a range of object
     %                       distances (adds a curve per run)
     %     clearDistance   - Empty the "Best vs distance" tab
+    %     runLightLimit   - Finest grating seen above photon noise, and the
+    %                       best diameter, over a range of light levels
+    %     useNautilus     - Set the inputs to the Nautilus eye
     %     renderScene     - A test scene imaged through the pinhole
     %     chooseShapeFile - The image for the "mask-file" shape
     %     chooseImageFile - The image for the "image-file" scene
     %     openInOiWindow  - The last rendering in ISETCam's oiWindow
     %
     %   The last result of each call is kept (LastPsf, LastTheory,
-    %   LastSweep, LastDistance, LastRender) and the last error message in
-    %   LastError.
+    %   LastSweep, LastDistance, LastLight, LastRender) and the last error
+    %   message in LastError.
     %
     %   See also pinholeExplorer, pinhole.api.init, pinhole.api.psfCase.
 
@@ -71,6 +74,24 @@ classdef Explorer < handle
         DistanceButton
         DistanceClearButton
 
+        % Light-limit inputs
+        LightDiamMinField
+        LightDiamMaxField
+        LightDiamCountField
+        RadianceMinField
+        RadianceMaxField
+        RadianceCountField
+        ReceptorField
+        IntegrationField
+        EfficiencyField
+        BandwidthField
+        ContrastField
+        ThresholdField
+        SurfaceRadianceField
+        AttenuationField
+        NautilusButton
+        LightButton
+
         % Render inputs
         SceneDrop
         ChooseImageButton
@@ -92,6 +113,8 @@ classdef Explorer < handle
         SweepEeAxes
         DistanceBestAxes
         DistanceMtfAxes
+        LightAngleAxes
+        LightBestAxes
         RenderAxes
         SceneAxes
         RenderText
@@ -103,6 +126,7 @@ classdef Explorer < handle
         LastTheory  struct = struct([])
         LastSweep   struct = struct([])
         LastDistance struct = struct([])
+        LastLight   struct = struct([])
         LastRender  struct = struct([])
         LastError   string = ""
     end
@@ -125,6 +149,7 @@ classdef Explorer < handle
             app.buildTheoryTab();
             app.buildSweepTab();
             app.buildDistanceTab();
+            app.buildLightTab();
             app.buildRenderTab();
             app.buildBestTab();
             app.syncEnable();
@@ -213,6 +238,64 @@ classdef Explorer < handle
             app.LastDistance = struct([]);
         end
 
+        function runLightLimit(app)
+            %RUNLIGHTLIMIT Finest visible grating vs diameter and light (pinhole.api.photonCase).
+            %   Uses the image and object distance, wavelength, medium,
+            %   shape and pupil samples from the left panel.
+            done = app.busy("Finding the finest grating at each light level ...");  %#ok<NASGU>
+            try
+                args = [{"DiameterMin_um", app.LightDiamMinField.Value, ...
+                    "DiameterMax_um", app.LightDiamMaxField.Value, ...
+                    "NDiameters", app.LightDiamCountField.Value, ...
+                    "RadianceMin_lit", app.RadianceMinField.Value, ...
+                    "RadianceMax_lit", app.RadianceMaxField.Value, ...
+                    "NRadiances", app.RadianceCountField.Value, ...
+                    "Wavelength_nm", app.WavelengthField.Value, ...
+                    "Shape", app.ShapeDrop.Value, ...
+                    "ShapeFile", app.ShapeFile, ...
+                    "PupilSamples", app.PupilSamplesField.Value, ...
+                    "ReceptorDiameter_um", app.ReceptorField.Value, ...
+                    "IntegrationTime_ms", app.IntegrationField.Value, ...
+                    "Efficiency", app.EfficiencyField.Value, ...
+                    "Bandwidth_nm", app.BandwidthField.Value, ...
+                    "Contrast", app.ContrastField.Value, ...
+                    "Threshold", app.ThresholdField.Value, ...
+                    "SurfaceRadiance_lit", app.SurfaceRadianceField.Value, ...
+                    "Attenuation_per_m", app.AttenuationField.Value}, ...
+                    app.geometryInputs];
+                result = pinhole.api.photonCase(args{:});
+            catch err
+                app.clearLight();
+                app.fail(err);
+                return
+            end
+            app.LastLight = result;
+            app.LastError = "";
+            app.drawLight(result);
+            app.StatusLabel.Text = "Light limit finished.";
+        end
+
+        function useNautilus(app)
+            %USENAUTILUS Set the inputs to the Nautilus eye (pinhole.api.init().nautilus).
+            %   Image distance, monochromatic light at its pigment's peak,
+            %   object at infinity, seawater, and the receptor and water
+            %   values of the "Light limit" tab, as the backend gives them.
+            n = app.Info.nautilus;
+            app.ImageDistanceField.Value = n.ImageDistance_mm;
+            app.InfinityCheck.Value = true;
+            app.SourceDrop.Value = "mono";
+            app.WavelengthField.Value = n.Wavelength_nm;
+            app.MediumIndexField.Value = n.MediumIndex;
+            app.ReceptorField.Value = n.ReceptorDiameter_um;
+            app.IntegrationField.Value = n.IntegrationTime_ms;
+            app.EfficiencyField.Value = n.Efficiency;
+            app.BandwidthField.Value = n.Bandwidth_nm;
+            app.SurfaceRadianceField.Value = n.SurfaceRadiance_lit;
+            app.AttenuationField.Value = n.Attenuation_per_m;
+            app.syncEnable();
+            app.StatusLabel.Text = "Nautilus values set (some are provisional; see the README).";
+        end
+
         function renderScene(app)
             %RENDERSCENE A test scene through the pinhole (pinhole.api.renderCase).
             done = app.busy("Rendering the scene ...");  %#ok<NASGU>
@@ -293,12 +376,14 @@ classdef Explorer < handle
         buildTheoryTab(app)
         buildSweepTab(app)
         buildDistanceTab(app)
+        buildLightTab(app)
         buildRenderTab(app)
         buildBestTab(app)
         drawPsf(app, r)
         drawTheory(app, r)
         drawSweep(app, r)
         drawDistance(app, r)
+        drawLight(app, r)
         drawRender(app, r)
     end
 
@@ -400,6 +485,13 @@ classdef Explorer < handle
             app.LastSweep = struct([]);
         end
 
+        function clearLight(app)
+            %CLEARLIGHT Empty the light-limit panels after a failed calculation.
+            cla(app.LightAngleAxes); cla(app.LightBestAxes);
+            legend(app.LightAngleAxes, 'off'); legend(app.LightBestAxes, 'off');
+            app.LastLight = struct([]);
+        end
+
         function clearRender(app)
             %CLEARRENDER Empty the render panels after a failed calculation.
             cla(app.RenderAxes); cla(app.SceneAxes);
@@ -420,7 +512,7 @@ classdef Explorer < handle
         function done = busy(app, message)
             %BUSY Disable the buttons and show progress until done is cleared.
             buttons = [app.ComputeButton app.SweepButton app.DistanceButton ...
-                app.DistanceClearButton app.RenderButton];
+                app.DistanceClearButton app.LightButton app.NautilusButton app.RenderButton];
             set(buttons, 'Enable', 'off');
             app.StatusLabel.Text = message;
             dlg = [];

@@ -56,6 +56,15 @@ classdef (TestTags = {'GUI'}) test_app_gui < matlab.uitest.TestCase
             tc.verifyEmpty(findobj(a.DistanceBestAxes, 'Type', 'line'));
         end
 
+        function clickingNautilusSetsTheEye(tc)
+            a = tc.App;
+            tc.choose(findobj(a.Tabs, 'Type', 'uitab', 'Title', 'Light limit'));
+            tc.press(a.NautilusButton);
+            n = pinhole.api.init().nautilus;
+            tc.verifyEqual(a.ImageDistanceField.Value, n.ImageDistance_mm);
+            tc.verifyEqual(a.MediumIndexField.Value, n.MediumIndex);
+        end
+
         function infinityCheckboxEnablesTheDistance(tc)
             a = tc.App;
             tc.verifyFalse(logical(a.ObjectDistanceField.Enable));
