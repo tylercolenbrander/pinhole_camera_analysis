@@ -202,30 +202,35 @@ where both work and, unlike it, works for pupils of millimeters. Light is in *li
 photons m⁻² s⁻¹ sr⁻¹ nm⁻¹ (Nilsson & Smolka 2021): starlight about 9, sunlight about 18. Daylight
 fades with depth by Beer-Lambert.
 
-**Values** (`matlab/+pinhole/nautilus.m`, with sources):
+**Values** (`matlab/+pinhole/nautilus.m`). Each has a basis: *measured* (in Nautilus, or a
+physical constant), *calculated* (from the values above it), or *estimate* (no Nautilus
+measurement: a best guess, with how it was made). `s_nautilus` prints the same basis lines
+before its results, and the app's **Use Nautilus values** tooltip lists the estimates.
 
-| Value | Used | Source |
-|---|---|---|
-| Pupil to retina L | 8.7 mm | Muntz & Raj 1984 |
-| Pupil diameter | 0.4-2.8 mm, typically about 1 mm | Land; Muntz & Raj 1984 (citing Hurley et al. 1978) |
-| Medium | seawater, n = 1.34 | |
-| Wavelength | 465 nm (its pigment's peak) | Hara et al. 1995 |
-| Receptor absorption | 1 − exp(−0.005/µm × 360 µm) = 0.84 | Muntz & Raj 1984; Warrant & Nilsson 1998 |
-| Receptor diameter d | 8.0 µm: the circle with each receptor's share of the retina at 19,767 per mm² | Muntz & Raj 1984 (Table 1); Muntz & Wentworth 1987 |
-| Band absorbed | 98.7 nm: the width of the pigment's absorbance | Govardovskii et al. 2000 template (`pinhole.pigmentBandwidth`) |
-| Daytime depths | 160-225 m (resting), 489-700 m (foraging) | Dunstan et al. 2011 |
-| Measured acuity | 5.5-11.25° (one stripe), drum at 17 cd/m² under cool white fluorescent light | Muntz & Raj 1984 |
-| Transduction (efficiency 0.42 with absorption) | 0.5 | **provisional**: the value usually assumed for invertebrates (Warrant 1999) |
-| Integration time Δt | 50 ms | **provisional** |
-| Daylight just below the surface | 17.5 lit | **provisional** |
-| Water attenuation Kd | 0.025 /m | **provisional**: clear open ocean is 0.02-0.03 /m at 490 nm (Morel et al. 2007) |
+| Value | Used | Basis | Source, or how it was estimated |
+|---|---|---|---|
+| Pupil to retina L | 8.7 mm | measured | Mean of four eyes, 8.0-9.1 mm (Muntz & Raj 1984) |
+| Pupil diameter | 0.4-2.8 mm, typically about 1 mm | measured | Land; Muntz & Raj 1984, citing Hurley et al. 1978 |
+| Medium | seawater, n = 1.34 | measured | Refractive index of seawater in the blue |
+| Wavelength | 465 nm (its pigment's peak) | measured | Hara et al. 1995 |
+| Receptor length | 360 µm | measured | Means of 345-375 µm on three retinas (Muntz & Raj 1984) |
+| Rhabdom absorption coefficient | 0.005 /µm | **estimate** | The value for invertebrate rhabdoms in general (Warrant & Nilsson 1998); not measured in Nautilus |
+| Transduction | 0.5 | **estimate** | The value usually assumed for invertebrates (Warrant 1999); locust measures about 0.6, and in dim light it may be near 1 |
+| Efficiency | 0.42 | calculated | (1 − exp(−0.005/µm × 360 µm)) × 0.5; rests on the two estimates above |
+| Receptor diameter d | 8.0 µm | calculated | The circle with each receptor's share of the retina at 19,767 per mm² (measured, Muntz & Raj 1984, Table 1); the receptors' microvilli interdigitate (Muntz & Wentworth 1987), so each collects from its whole share |
+| Band absorbed | 98.7 nm | calculated | Width of the pigment's absorbance, Govardovskii et al. 2000 template (`pinhole.pigmentBandwidth`) |
+| Integration time Δt | 50 ms | **estimate** | 1/(flicker fusion) for octopus in dim light: 1/(20 Hz) (Hamasaki 1968, as cited in Frontiers in Physiology 2019). A slow, cold-water Nautilus may integrate longer |
+| Daylight just below the surface | 17.5 lit | **estimate** | Sunlit scenes on land are about 18 lit (Nilsson & Smolka 2021); half a log unit off for losses at the sea surface and a sideways line of sight |
+| Water attenuation Kd | 0.025 /m | **estimate** | The middle of the clear open ocean, 0.017 (pure seawater) to 0.033 /m ("tenfold every 70 m"); Morel et al. 2007 measured 0.02-0.03 /m at 490 nm in the clearest ocean. No Coral Sea value |
+| Daytime depths | 160-225 m (resting), 489-700 m (foraging) | measured | Tagged animals at Osprey Reef (Dunstan et al. 2011) |
+| Measured acuity | 5.5-11.25° (one stripe) | measured | Optomotor drum: 11.25° stripes followed, 5.5° not (Muntz & Raj 1984) |
+| Drum light | 17 cd/m² | measured | Muntz & Raj 1984 |
+| Drum lamp spectrum | CIE F2 | **estimate** | The standard cool white fluorescent spectrum, for the "Sylvania F40 coolwhite" tubes they used; the tubes' own spectrum was not measured |
 
-The receptors' microvilli interdigitate with their neighbors' (Muntz & Wentworth 1987), so each
-receptor collects light from its whole share of the retina; hence d from the receptor density.
-The provisional values have no Nautilus measurement behind them. Most only scale the photon
-count, so an error in one slides the results along the light axis: a factor of 2 in efficiency,
-integration time or surface light is 0.3 lit. Kd matters most: across the clear open ocean
-(0.017-0.033 /m) the light at 192 m ranges over 14.7-16.1 lit, and at 594 m over 9.0-13.1 lit.
+The estimates have no Nautilus measurement behind them. Most only scale the photon count, so an
+error in one slides the results along the light axis: a factor of 2 in efficiency, integration
+time or surface light is 0.3 lit. Kd matters most: across the clear open ocean (0.017-0.033 /m)
+the light at 192 m ranges over 14.7-16.1 lit, and at 594 m over 9.0-13.1 lit.
 
 **Results** (`make nautilus`; the numbers are in [WORKLOG.md](WORKLOG.md)):
 
@@ -240,7 +245,7 @@ integration time or surface light is 0.3 lit. Kd matters most: across the clear 
   pupil), 2.9° (1 mm, typical) and 7.7° (2.8 mm), or 4.6°, 4.0° and 8.7° with C = 0.3, k = 2.
   The measured range is 5.5-11.25°, and Muntz & Raj's geometric estimate for a 1 mm pupil is
   6.5°. The model is in range only for a wide pupil; at the typical pupil it is sharper than
-  measured. Given the provisional values this is a consistency check, not a test.
+  measured. Given the estimates this is a consistency check, not a test.
 - Water hardly matters in dim light, where blur is geometric; it only shrinks the bright-light
   optimum by √1.34. A 2:1 oval needs to be somewhat larger than a circle.
 

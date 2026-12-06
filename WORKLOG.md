@@ -935,6 +935,30 @@ the app's **Light limit** tab with **Use Nautilus values**; a GUI test that clic
 - `make verify`: lint clean, 85 tests passed. Not run: `make test-gui`, `make screenshots`
   (the Light limit screenshot still shows the old 5 µm receptor), a full `make figures`.
 
+## 2026-12-06: Nautilus estimates stated, with how they were made
+
+- The user has no copy of Muntz 1987 or Hurley et al. 1978, and asked for best-guess values
+  for the rest, each saying where it came from, whether it is an estimate and how it was made.
+- `pinhole.nautilus` now has a `basis` line per value starting "measured:", "calculated:" or
+  "estimate:"; `p.estimated` (was `p.provisional`) is built from those lines.
+  `init().nautilus` carries `Basis` and `Estimated` (was `Provisional`); the app's tooltip and
+  status line say "estimates"; `s_nautilus` prints every basis line before its results; the
+  README table has a Basis column.
+- Estimates and how they were made (values unchanged; the user kept 50 ms):
+  - Transduction 0.5: the usual invertebrate assumption (Warrant 1999, as cited).
+  - Integration time 50 ms: 1/(flicker fusion) of octopus in dim light, 1/(20 Hz) (Hamasaki
+    1968, as cited in Frontiers in Physiology 2019); Nautilus may integrate longer.
+  - Surface light 17.5 lit: sunlit land scenes about 18 lit (Nilsson & Smolka 2021), less half
+    a log unit for the sea surface and a sideways line of sight.
+  - Kd 0.025 /m: middle of clear open ocean, 0.017-0.033 /m (Morel et al. 2007).
+  - Newly marked as estimates: the rhabdom absorption coefficient (an invertebrate value,
+    Warrant & Nilsson 1998, not Nautilus) and the drum lamp spectrum (CIE F2 for the Sylvania
+    tubes).
+- Tests first: the new basis checks failed on the old code (no `basis`, no `Estimated`).
+  `make verify`: lint clean, 85 tests passed. `make nautilus` output unchanged apart from the
+  basis printout; figures unchanged. Not run: `make test-gui`, `make screenshots`; the
+  tooltip text not looked at in the window.
+
 ## Results
 
 L = 50 mm. Diameters in µm. Theory columns for the broadband rows use 555 nm. The full table is in
@@ -1042,8 +1066,8 @@ L = 50 mm. Diameters in µm. Theory columns for the broadband rows use 555 nm. T
   16 degrees and 384-512 pixels, D above roughly 1 mm). Consider choosing the scene's pixel count
   from D automatically instead of only warning.
 - **Nautilus: next steps** (branch `feature/nautilus`, see 2026-12-05).
-  - Replace the remaining provisional values: integration time, transduction, and the light at
-    Osprey Reef depths (surface radiance, Kd for blue light). Likely sources not yet read:
+  - Replace the estimates with measurements: integration time, transduction, the rhabdom
+    absorption coefficient, and the light at Osprey Reef depths (surface radiance, Kd). Likely sources not yet read:
     Muntz 1987, "Visual behaviour and visual sensitivity of Nautilus pompilius" (in Living
     Nautilus, Plenum) for absolute sensitivity; Hurley, Lange & Hartline 1978 (J Exp Zool
     205:37) for pupil size against light.

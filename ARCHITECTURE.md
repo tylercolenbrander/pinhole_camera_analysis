@@ -46,8 +46,9 @@ matlab/              all MATLAB code
                      pigmentAbsorbance.m and pigmentBandwidth.m (the visual
                      pigment template and its width), lampLit.m (a lamp-lit
                      luminance as the pigment absorbs it, from ISETCam lamp
-                     spectra) and nautilus.m (the Nautilus eye's values and
-                     their sources, the one place they live)
+                     spectra) and nautilus.m (the Nautilus eye's values, the one
+                     place they live, each with a basis line: measured,
+                     calculated, or estimate and how it was made)
   +pinhole/+api/     the backend boundary the app calls: display units in
                      (named, validated), converted to SI, plot-ready structs
                      out, no drawing (init, psfCase, sweepCase,
