@@ -34,8 +34,10 @@ function out = photonCase(opts)
 %     PupilSamples     - Samples across the pinhole's shape for the MTF
 %                        (pinhole.pupilMTF). Default 256.
 %     Bandwidth_nm     - Band the receptor absorbs; lit x Bandwidth_nm is
-%                        the photon radiance used. Default 100.
-%     ReceptorDiameter_um - Receptor diameter d (um). Default 5.
+%                        the photon radiance used. Default: the Nautilus
+%                        pigment, pinhole.pigmentBandwidth(465).
+%     ReceptorDiameter_um - Receptor diameter d (um). Default: the Nautilus
+%                        value from receptor density, about 8.
 %     IntegrationTime_ms  - Integration time (ms). Default 50.
 %     Efficiency       - Fraction of the photons reaching a receptor that
 %                        it uses (0-1]. Default 0.42.

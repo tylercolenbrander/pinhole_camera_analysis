@@ -284,6 +284,44 @@ lit = pinhole.depthRadiance([0 100 500], 17.5, 0.025);
 tc.verifyEqual(lit, 17.5 - 0.025*[0 100 500]/log(10), 'RelTol', 1e-12);
 end
 
+function testPigmentAbsorbancePeaksAtLambdaMax(tc)
+% Govardovskii et al. 2000 alpha band: 1 at lambda_max, below half by
+% 400 and 550 nm for a 465 nm pigment.
+w = 300:0.1:800;
+s = pinhole.pigmentAbsorbance(w, 465);
+[m, i] = max(s);
+tc.verifyEqual(w(i), 465, 'AbsTol', 1);
+tc.verifyEqual(m, 1, 'AbsTol', 0.01);
+tc.verifyLessThan(pinhole.pigmentAbsorbance([400 550], 465), 0.5);
+end
+
+function testPigmentBandwidthScalesWithLambdaMax(tc)
+% The template is a function of lambda_max/lambda, so its width in nm is
+% close to proportional to lambda_max; about 100 nm in the blue.
+b465 = pinhole.pigmentBandwidth(465);
+tc.verifyEqual(pinhole.pigmentBandwidth(500) / b465, 500/465, 'RelTol', 0.01);
+tc.verifyGreaterThan(b465, 70);
+tc.verifyLessThan(b465, 130);
+end
+
+function testLampLitEqualEnergyByHand(tc)
+% An equal-energy lamp of luminance Lv has spectral radiance
+% E = Lv/(683 lm/W * int V) W m^-2 sr^-1 nm^-1, int V = 106.86 nm (CIE
+% 1924).  Its photon radiance is E lambda/(h c); lampLit averages that
+% over the pigment's absorbance and takes log10 (lit).
+Lv = 17;
+[lit, info] = pinhole.lampLit(Lv, "equalEnergy", 465);
+w = info.wave_nm;
+A = pinhole.pigmentAbsorbance(w, 465);
+q = Lv / (683 * 106.86) * (w * 1e-9) / (6.62607015e-34 * 2.99792458e8);
+tc.verifyEqual(lit, log10(trapz(w, q .* A) / trapz(w, A)), 'AbsTol', 0.01);
+tc.verifyEqual(pinhole.lampLit(10 * Lv, "equalEnergy", 465), lit + 1, 'AbsTol', 1e-9);
+end
+
+function testLampLitUnknownLampErrors(tc)
+tc.verifyError(@() pinhole.lampLit(17, "noSuchLamp", 465), 'pinhole:lampLit:lamp');
+end
+
 function testNautilusValues(tc)
 % Literature values (SI) and the efficiency built from them.
 p = pinhole.nautilus();
@@ -293,5 +331,11 @@ tc.verifyEqual(p.wavelength, 465);                       % nm, Hara et al. 1995
 tc.verifyEqual(p.efficiency, ...
     (1 - exp(-p.absorptionCoefficient * p.rhabdomLength)) * p.transduction, 'RelTol', 1e-12);
 tc.verifyEqual(p.efficiency, 0.4174, 'AbsTol', 1e-3);
+% Receptor: a circle of the area per receptor at 19767 per mm^2 (Muntz &
+% Raj 1984, Table 1) is 8.03 um across.
+tc.verifyEqual(p.receptorDiameter, 8.03e-6, 'AbsTol', 0.01e-6);
+tc.verifyEqual(p.bandwidth, pinhole.pigmentBandwidth(465), 'RelTol', 1e-12);
+tc.verifyEqual(p.typicalPupil, 1e-3);
 tc.verifyTrue(all(isfield(p, p.provisional)));           % every provisional value exists
+tc.verifyFalse(any(ismember(["receptorDiameter" "bandwidth"], p.provisional)));
 end

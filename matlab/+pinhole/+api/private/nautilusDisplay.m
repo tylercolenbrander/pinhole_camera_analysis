@@ -34,7 +34,7 @@ s.SurfaceRadiance_lit = p.surfaceLit;
 s.Attenuation_per_m   = p.attenuation;
 s.DepthRanges_m       = p.daytimeDepths;
 s.MeasuredAcuity_deg  = p.measuredAcuity;
-s.Provisional = ["Efficiency" "ReceptorDiameter_um" "IntegrationTime_ms" "Bandwidth_nm" ...
+s.Provisional = ["Efficiency" "IntegrationTime_ms" ...
     "SurfaceRadiance_lit" "Attenuation_per_m"];
 if name == ""
     v = s;
