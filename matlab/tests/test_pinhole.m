@@ -171,3 +171,113 @@ v = -(log(D) - log(3e-4)).^2;          % peak exactly at 0.3 mm
 tc.verifyEqual(pinhole.bestDiameter(D, v, 'max'), 3e-4, 'RelTol', 1e-6);
 tc.verifyTrue(isnan(pinhole.bestDiameter(D, D, 'max')));   % edge => NaN
 end
+
+%% Photon noise (pinhole.photonLimit, pinhole.depthRadiance, pinhole.nautilus)
+
+function testPhotonLimitHandCalculation(tc)
+% Photons per receptor N = R * A * (pi d^2/4)/L^2 * dt * eta.  The finest
+% detectable grating is where MTF_optics * MTF_receptor = k/(C sqrt(N)).
+% Synthetic optics MTF 1 - f/fc; receptor MTF 2 J1(pi d f)/(pi d f).
+fc = 1e5;                                   % cycles/m on the image plane
+f = 0:100:2*fc;  mtf = max(0, 1 - f/fc);
+A = pi*(1e-3)^2/4; L = 8.7e-3; d = 5e-6; dt = 0.05; eta = 0.4; R = 1e18;   % N about 4000
+C = 0.5; k = 2;
+p = pinhole.photonLimit(f, mtf, A, L, R, ReceptorDiameter=d, ...
+    IntegrationTime=dt, Efficiency=eta, Contrast=C, Threshold=k);
+N = R * A * (pi*d^2/4) / L^2 * dt * eta;
+tc.verifyEqual(p.photons, N, 'RelTol', 1e-12);
+T = k / (C*sqrt(N));
+tc.verifyEqual(p.threshold, T, 'RelTol', 1e-12);
+jinc = @(x) 2*besselj(1, x)./x;
+fStar = fzero(@(x) (1 - x/fc) .* jinc(pi*d*x) - T, [1 fc]);
+tc.verifyEqual(p.cutoff, fStar, 'RelTol', 1e-3);                 % cycles/m
+tc.verifyEqual(p.cutoffPerDegree, fStar * L * pi/180, 'RelTol', 1e-3);
+end
+
+function testPupilMtfDiffractionLimit(tc)
+% A small pinhole far from the image (D^2/(lambda L) << 1): the MTF is the
+% diffraction MTF of a circle, (2/pi)(acos v - v sqrt(1 - v^2)),
+% v = lambda L f / D, zero from the cutoff D/(lambda L) on.
+D = 20e-6; L = 1; lam = 500e-9;
+m = pinhole.pupilMTF(pinhole.aperture("circle").mask, D, L, Inf, 500, NAngles=1);
+v = min(m.freq * lam * L / D, 1);
+expected = (2/pi) * (acos(v) - v .* sqrt(1 - v.^2));
+tc.verifyEqual(m.mtf, expected, 'AbsTol', 0.01);
+tc.verifyEqual(m.freq(end), D / (lam*L), 'RelTol', 1e-9);
+end
+
+function testPupilMtfGeometricLimit(tc)
+% A large pinhole close to the image, in water (D^2/(lambda L) about 2600,
+% far beyond a wavefront grid): the MTF is that of the shadow, a disk of
+% diameter D (1 + L/dObj): |2 J1(pi B f)/(pi B f)|.
+D = 2.8e-3; L = 8.7e-3;
+jinc = @(x) abs(2*besselj(1, x)./x);
+for dObj = [Inf L]
+    B = D * (1 + L/dObj);
+    m = pinhole.pupilMTF(pinhole.aperture("circle").mask, D, L, dObj, 465, ...
+        MediumIndex=1.34, NAngles=1);
+    keep = m.freq > 0 & m.freq * B < 3;
+    tc.verifyGreaterThan(m.freq(end) * B, 3, "frequencies reach past the third zero");
+    tc.verifyEqual(m.mtf(keep), jinc(pi * B * m.freq(keep)), 'AbsTol', 0.01);
+end
+end
+
+function testPupilMtfMatchesWavefront(tc)
+% Where the wavefront grid holds the pinhole, the two calculations agree:
+% the MTF along x and along y from createWvf + psfMetrics, for a circle and
+% an oval, in water.  (The axes, not psfMetrics' ring average: its first
+% rings mix frequencies up to 1.4 times their label.)
+L = 8.7e-3;
+for shape = ["circle" "oval"]
+    ap = pinhole.aperture(shape);
+    for D = [150e-6 400e-6]
+        [wvf, info] = pinhole.createWvf(D, L, Inf, 465, MediumIndex=1.34, Aperture=ap);
+        w = pinhole.psfMetrics(wvfGet(wvf, 'psf', 465), info.dx, D, OpenArea=info.openArea);
+        m = pinhole.pupilMTF(ap.mask, D, L, Inf, 465, MediumIndex=1.34, NAngles=2);
+        f = w.freq * 1e3;                            % cycles/m
+        keep = f <= m.freq(end);
+        label = sprintf('%s, D = %.0f um', shape, D*1e6);
+        tc.verifyEqual(interp1(m.freq, m.mtfByAngle(:, 1), f(keep)), w.mtfX(keep), ...
+            'AbsTol', 0.02, label + " along x");
+        tc.verifyEqual(interp1(m.freq, m.mtfByAngle(:, 2), f(keep)), w.mtfY(keep), ...
+            'AbsTol', 0.02, label + " along y");
+    end
+end
+end
+
+function testPupilMtfWaterIsWavelengthInMedium(tc)
+% In a medium of index n the MTF is the vacuum MTF at wavelength lambda/n.
+mask = pinhole.aperture("oval").mask;
+a = pinhole.pupilMTF(mask, 1e-3, 8.7e-3, 2, 465, MediumIndex=1.34);
+b = pinhole.pupilMTF(mask, 1e-3, 8.7e-3, 2, 465/1.34);
+tc.verifyEqual(a.freq, b.freq, 'RelTol', 1e-12);
+tc.verifyEqual(a.mtf, b.mtf, 'AbsTol', 1e-12);
+end
+
+function testPhotonLimitDarkAndVector(tc)
+% Too few photons: nothing is detectable (cutoff 0).  Radiance may be a
+% vector; more light never lowers the cutoff.
+f = 0:100:2e5; mtf = max(0, 1 - f/1e5);
+p = pinhole.photonLimit(f, mtf, 1e-6, 0.01, [1e6 1e14 1e16 1e18]);
+tc.verifyEqual(p.cutoff(1), 0);
+tc.verifyTrue(all(diff(p.cutoff) >= 0));
+tc.verifySize(p.photons, [1 4]);
+end
+
+function testDepthRadianceFollowsBeerLambert(tc)
+% lit(z) = lit0 - Kd z / ln(10): Kd = 0.025/m loses 1 lit every 92 m.
+lit = pinhole.depthRadiance([0 100 500], 17.5, 0.025);
+tc.verifyEqual(lit, 17.5 - 0.025*[0 100 500]/log(10), 'RelTol', 1e-12);
+end
+
+function testNautilusValues(tc)
+% Literature values (SI) and the efficiency built from them.
+p = pinhole.nautilus();
+tc.verifyEqual(p.imageDistance, 8.7e-3);                 % Muntz & Raj 1984
+tc.verifyEqual(p.pupilRange, [0.4e-3 2.8e-3]);
+tc.verifyEqual(p.wavelength, 465);                       % nm, Hara et al. 1995
+tc.verifyEqual(p.efficiency, ...
+    (1 - exp(-p.absorptionCoefficient * p.rhabdomLength)) * p.transduction, 'RelTol', 1e-12);
+tc.verifyEqual(p.efficiency, 0.4174, 'AbsTol', 1e-3);
+tc.verifyTrue(all(isfield(p, p.provisional)));           % every provisional value exists
+end

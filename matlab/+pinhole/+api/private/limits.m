@@ -41,6 +41,14 @@ function lim = limits()
 %                          lossless only)
 %     MinOpeningSamples  - Fewest pupil samples across a shape's narrowest
 %                          opening
+%     Radiance_lit       - Scene radiance (lit: log10 photons m^-2 s^-1
+%                          sr^-1 nm^-1), also the surface radiance
+%     NRadiances         - Light levels in a photon-noise sweep
+%     Bandwidth_nm       - Band the receptor absorbs
+%     ReceptorDiameter_um, IntegrationTime_ms, Efficiency - The receptor
+%     Contrast, Threshold - Grating contrast C and detection threshold k
+%     Depth_m            - Depth in the sea
+%     Attenuation_per_m  - Diffuse attenuation coefficient Kd of seawater
 %
 %   See also pinhole.api.init.
 
@@ -66,4 +74,16 @@ lim.ImageRows             = [256 384 512 768];
 lim.ImageFileExtensions   = ["jpg" "jpeg" "png" "tif" "tiff" "bmp" "gif"];
 lim.ShapeFileExtensions   = ["png" "bmp" "tif" "tiff"];
 lim.MinOpeningSamples     = 4;
+
+% Photon noise (pinhole.api.photonCase)
+lim.Radiance_lit          = [0 22];
+lim.NRadiances            = [2 30];
+lim.Bandwidth_nm          = [1 400];
+lim.ReceptorDiameter_um   = [0.5 100];
+lim.IntegrationTime_ms    = [1 2000];
+lim.Efficiency            = [0.001 1];
+lim.Contrast              = [0.001 1];
+lim.Threshold             = [0.1 10];
+lim.Depth_m               = [0 2000];
+lim.Attenuation_per_m     = [0.005 1];
 end

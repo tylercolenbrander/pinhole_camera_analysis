@@ -18,8 +18,13 @@ function info = init()
 %     scenes        - Supported scenes (pinhole.makeScene("list"))
 %     limits        - Range [min max] or choices for every pinhole.api input
 %                     (see the private function limits)
+%     nautilus      - The Nautilus eye in display units, named as the
+%                     pinhole.api inputs (ImageDistance_mm, MediumIndex,
+%                     Wavelength_nm, ReceptorDiameter_um, ...), plus
+%                     PupilRange_um, DepthRanges_m, MeasuredAcuity_deg and
+%                     Provisional (see pinhole.nautilus for the sources)
 %
-%   See also startup_pinhole, ieInitSession.
+%   See also startup_pinhole, ieInitSession, pinhole.nautilus.
 
 ieInitSession;
 ieSessionSet('waitbar', false);
@@ -30,4 +35,5 @@ info.shapes        = pinhole.aperture("list");
 info.shapeLabels   = pinhole.aperture("labels");
 info.scenes        = pinhole.makeScene("list");
 info.limits        = limits();
+info.nautilus      = nautilusDisplay();
 end

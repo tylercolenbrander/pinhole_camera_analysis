@@ -26,7 +26,7 @@ end
 function testBuiltInShapesFitInsideTheCircle(tc)
 names = setdiff(pinhole.aperture("list"), ["circle" "mask-file"], 'stable');
 tc.verifyEqual(names, ["square" "slit-vertical" "bar-horizontal" "crescent" ...
-    "u-shape" "w-shape" "two-pinholes"]);
+    "u-shape" "w-shape" "two-pinholes" "oval"]);
 for name = names
     ap = pinhole.aperture(name);
     n = size(ap.mask, 1);
@@ -47,6 +47,9 @@ tc.verifyEqual(ap.minWidthFraction, 0.2, 'RelTol', 0.02);
 two = pinhole.aperture("two-pinholes");          % holes 0.3 D across
 tc.verifyEqual(two.minWidthFraction, 0.3, 'RelTol', 0.02);
 tc.verifyEqual(two.openFraction, 2 * pi * 0.15^2, 'RelTol', 0.01);
+oval = pinhole.aperture("oval");                 % 0.96 D x 0.48 D ellipse (Nautilus)
+tc.verifyEqual(oval.openFraction, pi * 0.48 * 0.24, 'RelTol', 0.01);
+tc.verifyEqual(oval.minWidthFraction, 0.48, 'RelTol', 0.02);
 end
 
 function testCircleUsesIsetcamPupil(tc)
