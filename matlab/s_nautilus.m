@@ -37,15 +37,17 @@ range = {"DiameterMin_um", 40, "DiameterMax_um", 4000, "NDiameters", 25, ...
 ideal     = {"Contrast", 1,   "Threshold", 1};   % full-contrast grating, 1 noise SD
 realistic = {"Contrast", 0.3, "Threshold", 2};   % natural contrast, reliable detection
 
-% Light of the drum experiment (Muntz & Raj 1984: 17 cd/m^2).  On the lit
-% scale sunlit scenes (about 10^4 cd/m^2) are about 18 lit, so 17 cd/m^2
-% is roughly 18 - log10(1e4/17), about 15 lit.  A rough conversion: the
-% spectrum of their lamp is not known here.
-drumLit = 18 - log10(1e4 / 17);
+% Light of the drum experiment: white stripes of 17 cd/m^2 under cool
+% white fluorescent tubes (Muntz & Raj 1984), as the 465 nm pigment
+% absorbs it (CIE F2 spectrum).
+[drumLit, drumInfo] = pinhole.lampLit(p.drumLuminance, p.drumLamp, p.wavelength);
+typical_um = p.typicalPupil * 1e6;
 
 %% Compute
 fprintf('Nautilus: L = %.1f mm, n = %.2f, %d nm, pupil %.1f-%.1f mm\n', ...
     p.imageDistance*1e3, p.mediumIndex, p.wavelength, p.pupilRange*1e3);
+fprintf('  receptor %.2f um (from %.0f per mm^2), pigment bandwidth %.1f nm\n', ...
+    p.receptorDiameter*1e6, p.receptorDensity*1e-6, p.bandwidth);
 base  = pinhole.api.photonCase(range{:}, ideal{:});
 natural = pinhole.api.photonCase(range{:}, realistic{:});
 air   = pinhole.api.photonCase(range{:}, ideal{:}, MediumIndex=1);
@@ -63,16 +65,18 @@ end
 fprintf('  Nautilus pupil: %.0f-%.0f um\n', pupil_um);
 
 %% Acuity check (Muntz & Raj 1984: 5.5-11.25 degrees)
-% Not a test: several inputs are provisional, and the light of the drum
-% is converted roughly.  It shows whether the model lands in the right
-% range.
-fprintf('\nAcuity at the drum light (about %.1f lit), minimum separable angle:\n', drumLit);
+% Not a test: several inputs are provisional.  It shows whether the model
+% lands in the right range.
+% The lamp file should be CIE F2, whose color temperature is 4230 K.
+fprintf('\nAcuity at the drum light (%.0f cd/m^2, %s, %.0f K: %.2f lit), minimum separable angle:\n', ...
+    p.drumLuminance, p.drumLamp, spd2cct(drumInfo.wave_nm, drumInfo.energy), drumLit);
 for c = {base, natural; "C = 1,   k = 1", "C = 0.3, k = 2"}
     out = c{1};
-    a = angleAt(out, drumLit, pupil_um);
+    a = angleAt(out, drumLit, [pupil_um(1) typical_um pupil_um(2)]);
     best = interpBest(out, drumLit, "minSeparableAngle_deg");
-    fprintf('  %s: %.1f deg (%.1f mm pupil) to %.1f deg (%.1f mm); best pupil %.1f deg\n', ...
-        c{2}, a(1), pupil_um(1)/1e3, a(2), pupil_um(2)/1e3, best);
+    fprintf(['  %s: %.1f deg (%.1f mm pupil), %.1f deg (typical %.0f mm), %.1f deg (%.1f mm); ' ...
+        'best pupil %.1f deg\n'], c{2}, a(1), pupil_um(1)/1e3, a(2), typical_um/1e3, ...
+        a(3), pupil_um(2)/1e3, best);
 end
 fprintf('  measured: %.2f-%.2f deg (Muntz & Raj estimate about 6.5 deg for a 1 mm pupil)\n', ...
     p.measuredAcuity);
@@ -80,22 +84,20 @@ fprintf('  measured: %.2f-%.2f deg (Muntz & Raj estimate about 6.5 deg for a 1 m
 %% Sensitivity to the provisional values
 % Photons per receptor N grow with efficiency x integration time x
 % bandwidth x receptor area x radiance, and only k/(C sqrt(N)) matters, so
-% a factor of 2 in any of the first three is log10(2) = 0.30 lit.  The
-% receptor diameter d enters N as d^2 (0.60 lit) and also sets the
-% receptor's own blur, so it is not only a shift.  The surface radiance is
-% a shift itself; a factor of 2 in Kd moves the light at depth z by
-% Kd z / ln(10).
+% a factor of 2 in efficiency or integration time is log10(2) = 0.30 lit.
+% The surface radiance is a shift itself.  Kd moves the light at depth z
+% by Kd z / ln(10); its range is the clear open ocean (0.017-0.033/m:
+% pure seawater to "tenfold every 70 m").
+kdRange = [0.017 0.033];
 fprintf('\nA factor of 2 in a provisional value moves the light by:\n');
-fprintf('  efficiency (transduction), integration time, bandwidth: %.2f lit each\n', log10(2));
-fprintf('  receptor diameter: %.2f lit through N (and changes the receptor blur)\n', 2*log10(2));
+fprintf('  efficiency (transduction), integration time: %.2f lit each\n', log10(2));
 fprintf('  surface radiance: %.2f lit\n', log10(2));
+fprintf('Attenuation Kd %.3f/m, against %.3f-%.3f/m:\n', p.attenuation, kdRange);
 zMid = mean(base.depthRanges_m, 2);
 for k = 1:numel(zMid)
-    shift = p.attenuation * zMid(k) / log(10);
-    litZ = p.surfaceLit - shift;
-    fprintf(['  attenuation Kd, at %.0f m: %+.2f lit (Kd x 2) / %+.2f lit (Kd / 2); ' ...
-        'best pupil %s -> %s / %s\n'], zMid(k), -shift, shift/2, ...
-        oneText(base, litZ), oneText(base, litZ - shift), oneText(base, litZ + shift/2));
+    litZ = pinhole.depthRadiance(zMid(k), p.surfaceLit, [p.attenuation kdRange]);
+    fprintf('  at %.0f m: %.1f lit (%.1f to %.1f); best pupil %s (%s to %s)\n', ...
+        zMid(k), litZ, oneText(base, litZ(1)), oneText(base, litZ(2)), oneText(base, litZ(3)));
 end
 
 %% Figure: best pupil vs light
