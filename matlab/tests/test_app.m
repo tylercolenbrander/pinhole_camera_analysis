@@ -28,6 +28,7 @@ classdef test_app < matlab.unittest.TestCase
             tc.verifyEqual(a.ImageDistanceField.Limits, info.limits.ImageDistance_mm);
             tc.verifyEqual(a.ObjectDistanceField.Limits, info.limits.ObjectDistance_m);
             tc.verifyEqual(a.WavelengthField.Limits, info.limits.Wavelength_nm);
+            tc.verifyEqual(a.MediumIndexField.Limits, info.limits.MediumIndex);
             tc.verifyEqual(a.PupilSamplesField.Limits, info.limits.PupilSamples);
             tc.verifyEqual(a.SweepCountField.Limits, info.limits.NDiameters);
             tc.verifyEqual(a.DistanceMinField.Limits, info.limits.ObjectDistance_m);
@@ -36,6 +37,18 @@ classdef test_app < matlab.unittest.TestCase
             tc.verifyEqual(a.DistanceDiamMinField.Limits, info.limits.Diameter_um);
             tc.verifyEqual(a.DistanceDiamCountField.Limits, info.limits.NDiameters);
             tc.verifyEqual(a.FieldOfViewField.Limits, info.limits.FieldOfView_deg);
+            tc.verifyEqual(a.LightDiamMaxField.Limits, info.limits.Diameter_um);
+            tc.verifyEqual(a.LightDiamCountField.Limits, info.limits.NDiameters);
+            tc.verifyEqual(a.RadianceMinField.Limits, info.limits.Radiance_lit);
+            tc.verifyEqual(a.RadianceCountField.Limits, info.limits.NRadiances);
+            tc.verifyEqual(a.ReceptorField.Limits, info.limits.ReceptorDiameter_um);
+            tc.verifyEqual(a.IntegrationField.Limits, info.limits.IntegrationTime_ms);
+            tc.verifyEqual(a.EfficiencyField.Limits, info.limits.Efficiency);
+            tc.verifyEqual(a.BandwidthField.Limits, info.limits.Bandwidth_nm);
+            tc.verifyEqual(a.ContrastField.Limits, info.limits.Contrast);
+            tc.verifyEqual(a.ThresholdField.Limits, info.limits.Threshold);
+            tc.verifyEqual(a.SurfaceRadianceField.Limits, info.limits.Radiance_lit);
+            tc.verifyEqual(a.AttenuationField.Limits, info.limits.Attenuation_per_m);
             tc.verifyEqual(string(a.SourceDrop.Items), info.limits.Sources);
             tc.verifyEqual(a.NPixelsDrop.ItemsData, info.limits.NPixels);
             tc.verifyEqual(string(a.ShapeDrop.Items), info.shapeLabels);   % shown
@@ -117,6 +130,20 @@ classdef test_app < matlab.unittest.TestCase
             tc.verifyEqual(mtf.YData, expected.mtf.values);
             alongX = findobj(a.MtfAxes, 'Type', 'line', 'DisplayName', 'Along x (vertical lines)');
             tc.verifyEqual(alongX.YData, expected.mtf.valuesX);
+        end
+
+        function waterIsPassedOnAsTyped(tc)
+            % The medium index goes to the backend unchanged; rendering
+            % refuses water and leaves no image beside the message.
+            a = tc.App;
+            a.MediumIndexField.Value = 1.34;
+            a.computePsf();
+            tc.verifyEqual(a.LastError, "");
+            tc.verifyEqual(a.LastPsf, pinhole.api.psfCase(Diameter_um=229, MediumIndex=1.34));
+            tc.verifyEqual(a.LastTheory, pinhole.api.theoryCurves(MediumIndex=1.34));
+            a.renderScene();
+            tc.verifySubstring(a.LastError, "air only");
+            tc.verifyEmpty(findobj(a.RenderAxes, 'Type', 'image'));
         end
 
         function theoryPlotsExactlyTheApiResult(tc)
@@ -212,6 +239,88 @@ classdef test_app < matlab.unittest.TestCase
             tc.verifyEmpty(findobj(a.DistanceBestAxes, 'Type', 'line'));
             tc.verifyEmpty(findobj(a.DistanceMtfAxes, 'Type', 'line'));
             tc.verifyEqual(a.DistanceButton.Enable, matlab.lang.OnOffSwitchState.on);
+        end
+
+        function lightLimitPlotsExactlyTheApiResult(tc)
+            % Every light input, and the left panel's geometry, wavelength,
+            % medium and shape, go to photonCase as typed; the curves are
+            % its fields unchanged.
+            a = tc.App;
+            a.ImageDistanceField.Value = 8.7;
+            a.WavelengthField.Value = 465;
+            a.MediumIndexField.Value = 1.34;
+            a.LightDiamMinField.Value = 100;
+            a.LightDiamMaxField.Value = 3000;
+            a.LightDiamCountField.Value = 6;
+            a.RadianceMinField.Value = 11;
+            a.RadianceMaxField.Value = 15;
+            a.RadianceCountField.Value = 3;
+            a.ReceptorField.Value = 6;
+            a.IntegrationField.Value = 80;
+            a.EfficiencyField.Value = 0.3;
+            a.BandwidthField.Value = 120;
+            a.ContrastField.Value = 0.5;
+            a.ThresholdField.Value = 2;
+            a.SurfaceRadianceField.Value = 17;
+            a.AttenuationField.Value = 0.03;
+            a.runLightLimit();
+            expected = pinhole.api.photonCase(DiameterMin_um=100, DiameterMax_um=3000, ...
+                NDiameters=6, RadianceMin_lit=11, RadianceMax_lit=15, NRadiances=3, ...
+                ImageDistance_mm=8.7, ObjectDistance_m=Inf, Wavelength_nm=465, ...
+                MediumIndex=1.34, Shape="circle", ShapeFile="", PupilSamples=128, ...
+                ReceptorDiameter_um=6, IntegrationTime_ms=80, Efficiency=0.3, ...
+                Bandwidth_nm=120, Contrast=0.5, Threshold=2, ...
+                SurfaceRadiance_lit=17, Attenuation_per_m=0.03);
+            tc.verifyEqual(a.LastError, "");
+            tc.verifyEqual(a.LastLight, expected);
+
+            curves = findobj(a.LightAngleAxes, 'Type', 'line', 'Tag', 'angle');
+            tc.verifyNumElements(curves, 3);
+            for k = 1:3
+                c = findobj(curves, 'UserData', k);
+                tc.verifyEqual(c.XData, expected.diameters_um);
+                tc.verifyEqual(c.YData, expected.minSeparableAngle_deg(k, :));
+            end
+            best = findobj(a.LightBestAxes, 'Type', 'line', 'Tag', 'best');
+            tc.verifyEqual(best.XData, expected.radiances_lit);
+            tc.verifyEqual(best.YData, expected.best.diameter_um);
+            bands = findobj(a.LightBestAxes, 'Type', 'constantregion', 'Tag', 'depth');
+            tc.verifyNumElements(bands, size(expected.depthRanges_lit, 1));
+            values = sort(vertcat(bands.Value), 2);
+            tc.verifyEqual(sortrows(values), sortrows(sort(expected.depthRanges_lit, 2)));
+        end
+
+        function nautilusButtonSetsTheBackendValues(tc)
+            % "Use Nautilus values" copies pinhole.api.init().nautilus as it is.
+            a = tc.App;
+            a.useNautilus();
+            n = pinhole.api.init().nautilus;
+            tc.verifyEqual(a.ImageDistanceField.Value, n.ImageDistance_mm);
+            tc.verifyEqual(a.WavelengthField.Value, n.Wavelength_nm);
+            tc.verifyEqual(a.MediumIndexField.Value, n.MediumIndex);
+            tc.verifyEqual(a.SourceDrop.Value, 'mono');
+            tc.verifyTrue(a.InfinityCheck.Value);
+            tc.verifyEqual(a.ReceptorField.Value, n.ReceptorDiameter_um);
+            tc.verifyEqual(a.IntegrationField.Value, n.IntegrationTime_ms);
+            tc.verifyEqual(a.EfficiencyField.Value, n.Efficiency);
+            tc.verifyEqual(a.BandwidthField.Value, n.Bandwidth_nm);
+            tc.verifyEqual(a.SurfaceRadianceField.Value, n.SurfaceRadiance_lit);
+            tc.verifyEqual(a.AttenuationField.Value, n.Attenuation_per_m);
+        end
+
+        function lightLimitErrorClearsTheTab(tc)
+            % No stale curves beside the error.
+            a = tc.App;
+            plot(a.LightAngleAxes, 1:3, 1:3, 'Tag', 'angle');   % stands in for a past run
+            plot(a.LightBestAxes, 1:3, 1:3, 'Tag', 'best');
+            a.RadianceMinField.Value = 15;
+            a.RadianceMaxField.Value = 12;
+            a.runLightLimit();
+            tc.verifySubstring(a.LastError, "RadianceMax_lit");
+            tc.verifyEmpty(a.LastLight);
+            tc.verifyEmpty(findobj(a.LightAngleAxes, 'Type', 'line'));
+            tc.verifyEmpty(findobj(a.LightBestAxes, 'Type', 'line'));
+            tc.verifyEqual(a.LightButton.Enable, matlab.lang.OnOffSwitchState.on);
         end
 
         function renderPlotsExactlyTheApiResult(tc)

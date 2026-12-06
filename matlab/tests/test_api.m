@@ -21,7 +21,7 @@ function testInitReportsChoicesAndLimits(tc)
 info = pinhole.api.init();
 tc.verifyEqual(info.shapes, pinhole.aperture("list"));
 tc.verifyEqual(info.shapeLabels, ["Circle" "Square" "Slit-vertical" "Bar-horizontal" ...
-    "Crescent" "U-shape" "W-shape" "Two-pinholes" "Mask-file"]);    % shown; same order
+    "Crescent" "U-shape" "W-shape" "Two-pinholes" "Oval" "Mask-file"]);    % shown; same order
 tc.verifyEqual(info.scenes, pinhole.makeScene("list"));
 tc.verifyEqual(info.limits.Diameter_um, [5 5000]);
 tc.verifyEqual(info.limits.Sources, ["mono" "EE" "tungsten" "D65"]);
@@ -189,6 +189,138 @@ tc.verifyEqual(out.geometricBlur_um, D*(1 + L/dObj) * 1e6, 'RelTol', 1e-9);
 tc.verifyEqual(out.airyDiameter_um, 2.44*lambda*L ./ D * 1e6, 'RelTol', 1e-9);
 tc.verifyEqual(out.effectiveDistance_mm, 1/(1/L + 1/dObj) * 1e3, 'RelTol', 1e-12);
 tc.verifyEqual(out.crossover_um, sqrt(2.44*lambda*L/(1 + L/dObj)) * 1e6, 'RelTol', 1e-9);
+end
+
+%% Water (MediumIndex)
+
+function testWaterInTheoryCurvesAndPsfCase(tc)
+% MediumIndex n: the closed forms use the wavelength in water, lambda/n,
+% and stay in um; the PSF shrinks with it.
+L = tc.TestData.L_mm * 1e-3; n = 1.34; lambdaW = tc.TestData.lambda / n;
+th = pinhole.api.theoryCurves(DiameterMin_um=20, DiameterMax_um=2000, NPoints=20, ...
+    MediumIndex=n);
+tc.verifyEqual(th.airyDiameter_um, 2.44*lambdaW*L ./ (th.diameters_um*1e-6) * 1e6, 'RelTol', 1e-9);
+tc.verifyEqual(th.rayleigh_um, 1.9*sqrt(lambdaW*L) * 1e6, 'RelTol', 1e-9);
+tc.verifyEqual(th.mediumIndex, n);
+
+out = pinhole.api.psfCase(Diameter_um=30, MediumIndex=n);
+v50 = fzero(@(v) 0.5 - besselj(0,v)^2 - besselj(1,v)^2, 1.6);
+tc.verifyEqual(out.metrics.ee50_um, 2*v50*lambdaW*L/(pi*30e-6) * 1e6, 'RelTol', 0.03);
+tc.verifyEqual(out.theory.crossover_um, sqrt(2.44*lambdaW*L) * 1e6, 'RelTol', 1e-9);
+cutoff = 30e-6 / (lambdaW * L) * 1e-3;              % diffraction cutoff in water, cyc/mm
+tc.verifyGreaterThan(max(out.mtf.freq_cyc_per_mm), 1.1 * cutoff);
+tc.verifyLessThanOrEqual(max(out.mtf.freq_cyc_per_mm), 1.2 * cutoff);
+tc.verifyEqual(out.mediumIndex, n);
+end
+
+function testWaterInSweeps(tc)
+% The best diameter scales as sqrt(lambda/n): 229.1 um in air becomes
+% 229.1/sqrt(1.34) = 197.9 um in water (L = 50 mm, 550 nm, infinity).
+n = 1.34;
+out = pinhole.api.sweepCase(DiameterMin_um=130, DiameterMax_um=300, NDiameters=11, MediumIndex=n);
+tc.verifyEqual(out.best.mtf50_um, 229.1/sqrt(n), 'RelTol', 0.03);
+tc.verifyEqual(out.mediumIndex, n);
+far = pinhole.api.bestVsDistanceCase(ObjectDistanceMin_m=1, ObjectDistanceMax_m=2, ...
+    NDistances=2, IncludeInfinity=true, DiameterMin_um=130, DiameterMax_um=300, ...
+    NDiameters=9, MediumIndex=n);
+tc.verifyEqual(far.best.mtf50_um(end), 229.1/sqrt(n), 'RelTol', 0.03);
+tc.verifyEqual(far.mediumIndex, n);
+end
+
+%% photonCase (photon noise) and the Nautilus values
+
+function testPhotonCaseCountsPhotonsInDisplayUnits(tc)
+% N = (10^lit * bandwidth) * open area * (pi d^2/4)/L^2 * dt * efficiency,
+% from display units (lit, nm, um, mm, ms); and the cutoff is
+% pinhole.photonLimit applied to the pinhole.pupilMTF of that pinhole, in SI.
+args = {"ImageDistance_mm", 8.7, "Wavelength_nm", 465, "MediumIndex", 1.34, ...
+    "Shape", "oval"};
+light = {"ReceptorDiameter_um", 5, "IntegrationTime_ms", 50, "Efficiency", 0.4, ...
+    "Bandwidth_nm", 100, "Contrast", 1, "Threshold", 1};
+out = pinhole.api.photonCase(args{:}, light{:}, DiameterMin_um=200, DiameterMax_um=2000, ...
+    NDiameters=5, RadianceMin_lit=10, RadianceMax_lit=14, NRadiances=3);
+tc.verifyEqual(out.radiances_lit, [10 12 14], 'RelTol', 1e-12);
+tc.verifyEqual(out.diameters_um([1 end]), [200 2000], 'RelTol', 1e-12);
+D = out.diameters_um * 1e-6;
+area = pinhole.aperture("oval").openFraction * D.^2;
+N = (10.^out.radiances_lit' * 100) .* area * (pi*(5e-6)^2/4) / (8.7e-3)^2 * 0.05 * 0.4;
+tc.verifyEqual(out.photonsPerReceptor, N, 'RelTol', 1e-9);
+tc.verifySize(out.cutoff_cyc_per_deg, [3 5]);
+
+m = pinhole.pupilMTF(pinhole.aperture("oval").mask, 2e-3, 8.7e-3, Inf, 465, ...
+    MediumIndex=1.34);
+p = pinhole.photonLimit(m.freq.', m.mtf.', area(end), 8.7e-3, 10^14 * 100, ...
+    ReceptorDiameter=5e-6, IntegrationTime=0.05, Efficiency=0.4);
+tc.verifyGreaterThan(p.cutoffPerDegree, 0);
+% photonCase samples the MTF at fewer frequencies (faster): within 1%
+tc.verifyEqual(out.cutoff_cyc_per_deg(3, 5), p.cutoffPerDegree, 'RelTol', 0.01);
+tc.verifyEqual(out.minSeparableAngle_deg, 1 ./ (2*out.cutoff_cyc_per_deg), 'RelTol', 1e-12);
+end
+
+function testPhotonCaseBestDiameterGrowsInDimLight(tc)
+% Less light: the best pinhole is larger and resolves less.
+out = pinhole.api.photonCase(DiameterMin_um=40, DiameterMax_um=4000, NDiameters=15, ...
+    RadianceMin_lit=9, RadianceMax_lit=17, NRadiances=3);
+best = out.best.diameter_um;
+tc.verifyTrue(isfinite(best(end)), "the bright-light optimum is inside the range");
+finite = isfinite(best);
+tc.verifyTrue(issorted(best(finite), 'descend'));
+tc.verifyTrue(issorted(out.best.cutoff_cyc_per_deg(finite), 'ascend'));
+end
+
+function testPhotonCaseContrastAndThresholdActAsLight(tc)
+% Only k/C matters, and it acts as light: C = 0.5 is the same as 2*log10(2)
+% lit less light, and so is k = 2.
+common = {"DiameterMin_um", 100, "DiameterMax_um", 1000, "NDiameters", 5, ...
+    "NRadiances", 3};
+s = 2*log10(2);
+a = pinhole.api.photonCase(common{:}, RadianceMin_lit=12, RadianceMax_lit=14, Contrast=0.5);
+b = pinhole.api.photonCase(common{:}, RadianceMin_lit=12-s, RadianceMax_lit=14-s);
+c = pinhole.api.photonCase(common{:}, RadianceMin_lit=12, RadianceMax_lit=14, Threshold=2);
+tc.verifyEqual(a.cutoff_cyc_per_deg, b.cutoff_cyc_per_deg, 'RelTol', 1e-9);
+tc.verifyEqual(c.cutoff_cyc_per_deg, b.cutoff_cyc_per_deg, 'RelTol', 1e-9);
+end
+
+function testPhotonCaseDepthBandsAndNautilusPreset(tc)
+out = pinhole.api.photonCase(DiameterMin_um=200, DiameterMax_um=2000, NDiameters=5, ...
+    NRadiances=2, DepthRanges_m=[160 225; 489 700], ...
+    SurfaceRadiance_lit=17.5, Attenuation_per_m=0.025);
+tc.verifyEqual(out.depthRanges_m, [160 225; 489 700]);
+tc.verifyEqual(out.depthRanges_lit, 17.5 - 0.025*[160 225; 489 700]/log(10), 'RelTol', 1e-12);
+n = pinhole.api.init().nautilus;
+p = pinhole.nautilus();
+tc.verifyEqual(n.ImageDistance_mm, p.imageDistance * 1e3, 'RelTol', 1e-12);
+tc.verifyEqual(n.PupilRange_um, p.pupilRange * 1e6, 'RelTol', 1e-12);
+tc.verifyEqual(n.ReceptorDiameter_um, p.receptorDiameter * 1e6, 'RelTol', 1e-12);
+tc.verifyEqual(n.IntegrationTime_ms, p.integrationTime * 1e3, 'RelTol', 1e-12);
+tc.verifyEqual(n.Efficiency, p.efficiency, 'RelTol', 1e-12);
+tc.verifyEqual(n.Bandwidth_nm, p.bandwidth, 'RelTol', 1e-12);
+tc.verifyEqual(n.ReceptorDiameter_um, 8.03, 'AbsTol', 0.01);     % um, not m
+tc.verifyEqual(n.Estimated, ["IntegrationTime_ms" "Efficiency" ...
+    "SurfaceRadiance_lit" "Attenuation_per_m"]);
+tc.verifyTrue(startsWith(n.Basis.IntegrationTime_ms, "estimate:"));
+tc.verifyTrue(startsWith(n.Basis.ImageDistance_mm, "measured:"));
+tc.verifyTrue(contains(n.Basis.Efficiency, "transduction - estimate:"));
+tc.verifyEqual(n.MediumIndex, 1.34);
+tc.verifyEqual(n.Wavelength_nm, 465);
+tc.verifyEqual(n.DepthRanges_m, p.daytimeDepths);
+end
+
+function testPhotonCaseRejectsBadInput(tc)
+f = @(varargin) pinhole.api.photonCase(varargin{:});
+tc.verifyError(@() f(RadianceMin_lit=15, RadianceMax_lit=12), 'pinhole:api:invalidInput');
+tc.verifyError(@() f(Efficiency=2), 'pinhole:api:outOfRange');
+tc.verifyError(@() f(Contrast=0), 'pinhole:api:outOfRange');
+tc.verifyError(@() f(NRadiances=1), 'pinhole:api:outOfRange');
+tc.verifyError(@() f(DepthRanges_m=[200 100]), 'pinhole:api:invalidInput');
+end
+
+function testWaterRangeAndRender(tc)
+tc.verifyError(@() pinhole.api.psfCase(MediumIndex=0.9), 'pinhole:api:outOfRange');
+tc.verifyError(@() pinhole.api.psfCase(MediumIndex=2), 'pinhole:api:outOfRange');
+tc.verifyError(@() pinhole.api.renderCase(MediumIndex=1.34), 'pinhole:api:invalidInput');
+info = pinhole.api.init();
+tc.verifyEqual(info.limits.MediumIndex, [1 1.6]);
 end
 
 %% renderCase

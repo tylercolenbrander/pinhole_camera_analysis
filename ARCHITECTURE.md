@@ -6,7 +6,9 @@ changes. The rules that apply to every task are in AGENTS.md.
 ## Current state
 
 - The MATLAB/ISETCam analysis in `matlab/` (see WORKLOG.md), for circular and
-  non-circular pinholes (built-in shapes, or a black-and-white image in `shapes/`).
+  non-circular pinholes (built-in shapes, or a black-and-white image in `shapes/`),
+  in air or in a medium of index n (water), and a photon-noise analysis of the
+  pinhole eye of Nautilus (`s_nautilus.m`).
 - A desktop app, the Pinhole Explorer: a `uifigure` window written in plain
   MATLAB code that runs inside the user's own MATLAB and calls
   `pinhole.api.*` directly.
@@ -37,19 +39,30 @@ changes. The rules that apply to every task are in AGENTS.md.
 matlab/              all MATLAB code
   +pinhole/          the backend's physics, metrics, rendering, all in SI;
                      aperture.m (shapes) and makeScene.m (scenes) are the
-                     extension points
+                     extension points; pupilMTF.m (the MTF straight from the
+                     shape, for pinholes too large for the wavefront grid),
+                     photonLimit.m (finest grating above photon noise),
+                     depthRadiance.m (daylight with depth),
+                     pigmentAbsorbance.m and pigmentBandwidth.m (the visual
+                     pigment template and its width), lampLit.m (a lamp-lit
+                     luminance as the pigment absorbs it, from ISETCam lamp
+                     spectra) and nautilus.m (the Nautilus eye's values, the one
+                     place they live, each with a basis line: measured,
+                     calculated, or estimate and how it was made)
   +pinhole/+api/     the backend boundary the app calls: display units in
                      (named, validated), converted to SI, plot-ready structs
                      out, no drawing (init, psfCase, sweepCase,
-                     bestVsDistanceCase, theoryCurves, renderCase,
-                     bestTable; light is a helper they share)
+                     bestVsDistanceCase, theoryCurves, photonCase,
+                     renderCase, bestTable; light is a helper they share)
   +pinhole/+api/private/  limits.m (every input's range or choices, the one
                      place they live), the validators mustBeWithin,
                      mustBeChoice, mustBeImageFile and mustBeMaskFile,
                      loadShape (shape choice and sampling check),
                      shapeDisplay, checkBroadband, theoryDisplay,
                      sweepMetrics (runs pinhole.sweep for the chosen
-                     light; shared by both sweeps)
+                     light; shared by both sweeps), nautilusDisplay
+                     (pinhole.nautilus in display units: init's
+                     info.nautilus and photonCase's defaults)
   +pinhole/+app/@Explorer/  the frontend, the Pinhole Explorer, a handle
                      class in a class folder: Explorer.m (properties, the
                      buttons, inputs, errors), buildControls.m, and one
@@ -124,6 +137,7 @@ Makefile  README.md  ARCHITECTURE.md  AGENTS.md  CLAUDE.md  WORKLOG.md
   | Theory | the same button | `pinhole.api.theoryCurves` |
   | Sweep | Run sweep | `pinhole.api.sweepCase` |
   | Best vs distance | Run (Clear empties the tab) | `pinhole.api.bestVsDistanceCase` (a diameter sweep at each object distance, through `pinhole.sweep`) |
+  | Light limit | Run (Use Nautilus values copies `init().nautilus` into the controls) | `pinhole.api.photonCase` (MTFs from `pinhole.pupilMTF`, then `pinhole.photonLimit` per light level) |
   | Render | Render scene (Choose image... picks the file for the "image-file" scene) | `pinhole.api.renderCase` |
   | Best diameters | shown at startup | `pinhole.api.bestTable` (reads `results/bestDiameters.csv`) |
 
@@ -182,7 +196,9 @@ Makefile  README.md  ARCHITECTURE.md  AGENTS.md  CLAUDE.md  WORKLOG.md
   square, 64-4096 px, thresholded at 50% (user decision: no gray levels).
 - Physics that changes with the shape: `createWvf` sizes the PSF window from
   the diffraction of the narrowest opening (a slit spreads light across its
-  width) and refuses a pupil wider than half the grid (`pinhole:createWvf:grid`);
+  width) and refuses a pupil wider than half the grid (`pinhole:createWvf:grid`;
+  the circle too, since a large pinhole close to the image needs about
+  4·D²/(λL) samples across it);
   `psfMetrics` uses the real open area for the gains, and reports MTF50 along
   the x and y frequency axes beside the orientation average; the sweep finds
   the best D for each. `renderScene` passes the mask to `oiCompute`
@@ -193,6 +209,28 @@ Makefile  README.md  ARCHITECTURE.md  AGENTS.md  CLAUDE.md  WORKLOG.md
   no flip was needed.
 - The closed forms (Theory tab, 9.3.3 crossover, Rayleigh) are for circles;
   for other shapes they are shown as a reference for a circle of the same D.
+
+### Water, and pinholes too large for the grid
+
+- `MediumIndex` n fills the whole light path. In the Fresnel calculation this
+  equals the vacuum one with the distances L/n and dObj/n, so `createWvf`
+  builds the wvf that way and the PSF stays on the real image plane; the
+  closed forms use λ/n. ISETCam's scene rendering sets the image size from
+  the focal length, so `renderCase` accepts n = 1 only and says so.
+- `pinhole.pupilMTF` computes the OTF as the autocorrelation of the pupil
+  with its defocus phase, directly from the shape. At the low frequencies a
+  photon-noise limit needs, the phase makes only a few cycles across the
+  pinhole, so a coarse sampling is accurate for any size. It is a second way
+  to compute an MTF: `test_pinhole` ties it to `createWvf` + `psfMetrics`
+  where both work, and to the diffraction and geometric limits.
+  `pinhole.api.photonCase` uses it for every diameter (not only the large
+  ones), so its curves have no seam where one method hands over to the other.
+- `photonLimit` stops the cutoff at the MTF's first null: past it, gratings
+  are seen with reversed contrast (spurious resolution).
+- Light is per nm at the pigment's peak (lit). `pinhole.pigmentBandwidth`
+  (the Govardovskii et al. 2000 template) turns it into photons; for a lamp
+  with spectral lines, `pinhole.lampLit` averages its photon radiance over
+  the same template, so the two stay consistent.
 - Validation: `pinhole.api` checks a shape file (`mustBeMaskFile`) and its
   sampling (`loadShape`: at least 4 pupil samples across the narrowest
   opening, `pinhole:api:shapeSampling`, naming the PupilSamples to use);
@@ -223,7 +261,11 @@ Makefile  README.md  ARCHITECTURE.md  AGENTS.md  CLAUDE.md  WORKLOG.md
   test in `matlab/tests/` except those tagged `GUI`, and exits non-zero when
   any test fails.
 - `test_pinhole.m` checks the physics against closed-form limits (Airy,
-  geometric shadow, exact Fresnel on-axis irradiance) and grid convergence.
+  geometric shadow, exact Fresnel on-axis irradiance) and grid convergence;
+  water against λ/n; `pupilMTF` against the diffraction and geometric limits
+  and against the wavefront MTF; `photonLimit` against a hand calculation;
+  the pigment template's peak and width, and `lampLit` against an
+  equal-energy lamp worked by hand.
 - `test_shapes.m` checks non-circular pinholes against closed forms: a
   rectangle's MTF50 along x and y in the far field (w/(2 lambda L)) and with
   defocus (the separable defocused-slit OTF), its peak A/(lambda L)^2, the
@@ -269,7 +311,8 @@ While developing:
 - `test`: run the MATLAB tests (`TEST_NAME='test_api/*'` selects by name).
 - `test-gui`: run the tests tagged `GUI` (opens windows on the desktop).
 - `lint`: run `codeIssues` on `matlab/` and `validation/`; fail on any issue.
-- `figures`: rerun the analysis scripts that write `figures/` and `results/`.
+- `figures`: rerun the analysis scripts that write `figures/` and `results/`
+  (`s_pinholeTheory`, `s_pinholeSweep`, `s_pinholeRender`, `s_nautilus`).
   `SHAPE=<name>` or `SHAPE_FILE=<file>` runs them for another pinhole shape
   (passed to MATLAB as the environment variables `PINHOLE_SHAPE` and
   `PINHOLE_SHAPE_FILE`, read by `pinholeParameters`); each output name then
@@ -278,6 +321,8 @@ While developing:
   `make clean` first to recompute it (about 9 minutes). The parameters are
   in `matlab/pinholeParameters.m`, which checks the rules the scripts rely
   on; the README lists them.
+- `nautilus`: rerun only `s_nautilus` (`figures/nautilus-*.png` and its
+  printed checks; about 2 minutes). Its values are in `+pinhole/nautilus.m`.
 - `shape-check`: check a shape image against the rules (`SHAPE_FILE=...`).
 - `shape-template`: write `shapes/template.png` and an example shape.
 - `screenshots`: save a picture of each Explorer tab in

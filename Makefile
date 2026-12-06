@@ -27,7 +27,7 @@ TEST_NAME ?=
 SHAPE ?=
 SHAPE_FILE ?=
 
-.PHONY: help app verify clean test test-gui lint figures shape-check shape-template screenshots reference push deps matlab-check
+.PHONY: help app verify clean test test-gui lint figures nautilus shape-check shape-template screenshots reference push deps matlab-check
 
 ##@ Everyday
 
@@ -61,7 +61,10 @@ lint: ## Report MATLAB code issues in matlab/ and validation/, changing nothing
 
 figures: ## Rerun the analysis scripts (SHAPE=name or SHAPE_FILE=file for another shape; ~10 min)
 	PINHOLE_SHAPE="$(SHAPE)" PINHOLE_SHAPE_FILE="$(SHAPE_FILE)" \
-	  $(call IN_MATLAB,s_pinholeTheory; s_pinholeSweep; s_pinholeRender)
+	  $(call IN_MATLAB,s_pinholeTheory; s_pinholeSweep; s_pinholeRender; s_nautilus)
+
+nautilus: ## Rerun the Nautilus photon-noise analysis: figures/nautilus-*.png and printed checks (~2 min)
+	$(call IN_MATLAB,s_nautilus)
 
 shape-check: ## Check a shape image against the rules (SHAPE_FILE=shapes/my-shape.png)
 	@if [ -z "$(SHAPE_FILE)" ]; then echo "Give the file: make shape-check SHAPE_FILE=shapes/my-shape.png"; exit 1; fi

@@ -8,7 +8,7 @@ function out = theoryCurves(opts)
 %   Name-Value inputs (ranges in limits(), returned by pinhole.api.init)
 %     DiameterMin_um, DiameterMax_um - Diameter range (um). Default 20-2000.
 %     NPoints          - Number of log-spaced diameters. Default 200.
-%     ImageDistance_mm, ObjectDistance_m - as in pinhole.api.psfCase
+%     ImageDistance_mm, ObjectDistance_m, MediumIndex - as in pinhole.api.psfCase
 %     Source, Wavelength_nm - as in pinhole.api.psfCase; broadband light
 %                        uses 555 nm for the theory values
 %
@@ -16,7 +16,7 @@ function out = theoryCurves(opts)
 %     diameters_um, geometricBlur_um, airyDiameter_um, fresnelNumber - over D
 %     crossover_um, rayleigh_um, oneFresnelZone_um, peakNormD_um,
 %     effectiveDistance_mm - scalars
-%     theoryWavelength_nm
+%     theoryWavelength_nm, mediumIndex
 %
 %   Errors: pinhole:api:outOfRange, :invalidChoice, :invalidInput.
 %
@@ -30,6 +30,7 @@ arguments
     opts.ObjectDistance_m (1,1) double {mustBeWithin(opts.ObjectDistance_m, "ObjectDistance_m")} = Inf
     opts.Source           (1,1) string {mustBeChoice(opts.Source, ["mono" "EE" "tungsten" "D65"], "Source")} = "mono"
     opts.Wavelength_nm    (1,1) double {mustBeWithin(opts.Wavelength_nm, "Wavelength_nm")} = 550
+    opts.MediumIndex      (1,1) double {mustBeWithin(opts.MediumIndex, "MediumIndex")} = 1
 end
 if opts.DiameterMax_um <= opts.DiameterMin_um
     error('pinhole:api:invalidInput', 'DiameterMax_um must be larger than DiameterMin_um.');
@@ -40,7 +41,8 @@ D = logspace(log10(opts.DiameterMin_um), log10(opts.DiameterMax_um), opts.NPoint
 L = opts.ImageDistance_mm * 1e-3;
 
 [~, thWave] = pinhole.api.light(opts.Source, opts.Wavelength_nm);
-t = theoryDisplay(pinhole.theory(D, L, opts.ObjectDistance_m, thWave), thWave);
+t = theoryDisplay(pinhole.theory(D, L, opts.ObjectDistance_m, thWave, ...
+    MediumIndex=opts.MediumIndex), thWave);
 
 out.diameters_um         = D * 1e6;
 out.geometricBlur_um     = t.geometricBlur_um;
@@ -52,4 +54,5 @@ out.oneFresnelZone_um    = t.oneFresnelZone_um;
 out.peakNormD_um         = t.peakNormD_um;
 out.effectiveDistance_mm = t.effectiveDistance_mm;
 out.theoryWavelength_nm  = thWave;
+out.mediumIndex          = opts.MediumIndex;
 end

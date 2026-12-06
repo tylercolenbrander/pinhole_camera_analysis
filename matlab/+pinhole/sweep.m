@@ -22,11 +22,11 @@ function res = sweep(D, L, dObj, opts)
 %     Shape     - Pinhole shape, one of pinhole.aperture("list") ("circle").
 %                 D is the diameter of the circle enclosing the shape.
 %     ShapeFile - The image for Shape "mask-file"
-%     NPixels, PupilSamples - Passed to pinhole.createWvf
+%     NPixels, PupilSamples, MediumIndex - Passed to pinhole.createWvf
 %     Verbose   - Print progress (true)
 %
 %   Output struct res
-%     .D, .L, .dObj, .monoWaves, .sources, .shape - the inputs
+%     .D, .L, .dObj, .monoWaves, .sources, .shape, .mediumIndex - the inputs
 %     .shapeFile, .openFraction                  - the mask file ("" for a
 %                                                  built-in shape), open area / D^2
 %     .mono.<metric>(iD, iObj, iWave)            - monochromatic metrics
@@ -50,6 +50,7 @@ arguments
     opts.Shape     (1,1) string = "circle"
     opts.ShapeFile (1,1) string = ""
     opts.Verbose   (1,1) logical = true
+    opts.MediumIndex (1,1) double {mustBeGreaterThanOrEqual(opts.MediumIndex, 1)} = 1
 end
 
 if ~all(ismember(opts.MonoWaves, opts.Waves))
@@ -70,7 +71,8 @@ tStart = tic;
 for iO = 1:nO
     for iD = 1:nD
         [wvf, info] = pinhole.createWvf(D(iD), L, dObj(iO), opts.Waves, ...
-            NPixels=opts.NPixels, PupilSamples=opts.PupilSamples, Aperture=ap);
+            NPixels=opts.NPixels, PupilSamples=opts.PupilSamples, Aperture=ap, ...
+            MediumIndex=opts.MediumIndex);
         area = {'OpenArea', info.openArea};
 
         for iW = 1:nW
@@ -98,5 +100,6 @@ res.waves = opts.Waves; res.monoWaves = opts.MonoWaves; res.sources = opts.Sourc
 res.metrics = metrics;
 res.npixels = opts.NPixels; res.pupilSamples = opts.PupilSamples; res.shape = opts.Shape;
 res.shapeFile = opts.ShapeFile; res.openFraction = ap.openFraction;
+res.mediumIndex = opts.MediumIndex;
 res = pinhole.findBest(res);
 end

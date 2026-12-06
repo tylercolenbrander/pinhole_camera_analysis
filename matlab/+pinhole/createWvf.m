@@ -40,6 +40,9 @@ function [wvf, info] = createWvf(D, L, dObj, waveNM, opts)
 %                    overrides Shape and ShapeFile (saves re-reading a
 %                    file in a sweep)
 %     Compute      - Compute the pupil function and PSF (true)
+%     MediumIndex  - Refractive index n of the medium filling the whole
+%                    light path, object to image (1, air; water about
+%                    1.34).  See "Water" below.
 %
 %   Outputs
 %     wvf  - ISETCam wavefront struct (computed if Compute is true).  The
@@ -55,11 +58,26 @@ function [wvf, info] = createWvf(D, L, dObj, waveNM, opts)
 %   (b) the PSF window N*dx is at least FieldFactor times the blur.
 %   For a non-circular shape the diffraction blur is that of its narrowest
 %   opening (a slit spreads light across its width), so the window is
-%   sized from that width; the pupil must then still fit in half the grid
-%   (pinhole:createWvf:grid otherwise).
+%   sized from that width.
 %   Condition (b) also keeps the defocus phase from aliasing in the pupil.
+%   For every shape the pupil must then fit in half the grid, or the PSF
+%   is cut off or aliased (pinhole:createWvf:grid).  Condition (b) alone
+%   puts about 4*D^2/(lambda*L) samples across the pinhole, so a large
+%   pinhole close to the image cannot be computed this way;
+%   pinhole.pupilMTF computes its MTF directly.
 %
-%   See also pinhole.theory, pinhole.psfMetrics, wvfCreate, wvfCompute.
+%   Water.  In a medium of index n the Fresnel field on the image plane is
+%   FT[P(xi) exp(i*pi*n*xi^2*(1/L + 1/dObj)/lambda)] at frequency
+%   n*x/(lambda*L).  That is the vacuum calculation with the distances
+%   L/n and dObj/n, at the same image-plane position x.  So the wvf is
+%   built with those reduced distances and the vacuum wavelengths (the
+%   light spectra keep their meaning), and the PSF comes out on the real
+%   image plane, in meters.  This does not hold for ISETCam's scene
+%   rendering, which sets the image size from the focal length; see
+%   pinhole.renderScene.
+%
+%   See also pinhole.theory, pinhole.psfMetrics, pinhole.pupilMTF, wvfCreate,
+%   wvfCompute.
 
 arguments
     D      (1,1) double {mustBePositive}
@@ -73,7 +91,12 @@ arguments
     opts.ShapeFile    (1,1) string = ""
     opts.Aperture     struct = struct([])
     opts.Compute      (1,1) logical = true
+    opts.MediumIndex  (1,1) double {mustBeGreaterThanOrEqual(opts.MediumIndex, 1)} = 1
 end
+
+% Reduced distances: the vacuum calculation that equals the one in the medium.
+L    = L / opts.MediumIndex;
+dObj = dObj / opts.MediumIndex;
 
 N      = opts.NPixels;
 lamMax = max(waveNM) * 1e-9;           % m
@@ -114,10 +137,12 @@ info.openArea          = ap.openFraction * D^2;
 info.minOpeningSamples = ap.minWidthFraction * info.pupilSamples;
 info.aperture          = ap;
 
-if ~isempty(ap.isetcamMask) && info.pupilSamples > N/2
-    error('pinhole:createWvf:grid', ['The pinhole spans %.0f of %d grid samples; ' ...
-        'its narrowest opening needs a wide PSF window. Use a larger grid ' ...
-        '(NPixels) or fewer samples across the pinhole.'], info.pupilSamples, N);
+if info.pupilSamples > N/2
+    error('pinhole:createWvf:grid', ['The pinhole spans %.0f of %d grid samples, more ' ...
+        'than half the grid, so its PSF would be cut off or aliased. This happens ' ...
+        'when the pinhole is large for its distance to the image (D^2/(lambda L) ' ...
+        'large) or its narrowest opening is small. Use a larger grid (NPixels), a ' ...
+        'smaller pinhole or a longer image distance.'], info.pupilSamples, N);
 end
 if opts.Compute
     wvf = wvfCompute(wvf, 'aperture', ap.isetcamMask);

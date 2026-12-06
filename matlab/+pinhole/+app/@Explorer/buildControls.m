@@ -9,8 +9,8 @@ function buildControls(app, parent)
 
 lim = app.Info.limits;
 panel = uipanel(parent, Title="Pinhole");
-g = uigridlayout(panel, [13 2], ColumnWidth={'1x', 110}, ...
-    RowHeight=[repmat({24}, 1, 11), {36}, {'1x'}]);
+g = uigridlayout(panel, [14 2], ColumnWidth={'1x', 110}, ...
+    RowHeight=[repmat({24}, 1, 12), {36}, {'1x'}]);
 
 app.DiameterField = numberRow(g, 1, "Diameter D (µm)", 229, lim.Diameter_um);
 app.DiameterField.Tooltip = "For a shape: the diameter of the circle that encloses it";
@@ -22,30 +22,32 @@ app.ObjectDistanceField = numberRow(g, 4, "Object distance (m)", 1, lim.ObjectDi
 app.SourceDrop = dropRow(g, 5, "Light", lim.Sources, "mono");
 app.SourceDrop.ValueChangedFcn = @(~, ~) app.syncEnable();
 app.WavelengthField = numberRow(g, 6, "Wavelength (nm)", 550, lim.Wavelength_nm);
+app.MediumIndexField = numberRow(g, 7, "Medium index n", 1, lim.MediumIndex);
+app.MediumIndexField.Tooltip = "1 for air, 1.34 for seawater filling the eye (Nautilus). Rendering is air only.";
 
 app.ShapeDrop = uidropdown(g, Items=app.Info.shapeLabels, ...   % shown to people
     ItemsData=app.Info.shapes, Value=app.Info.shapes(1));        % passed to pinhole.api
-label(g, 7, "Shape"); place(app.ShapeDrop, 7);
+label(g, 8, "Shape"); place(app.ShapeDrop, 8);
 app.ShapeDrop.ValueChangedFcn = @(~, ~) app.syncEnable();
 app.ChooseShapeButton = uibutton(g, Text="Choose shape...", ...
     Tooltip="A black-and-white PNG: white is open (see the README)", ...
     ButtonPushedFcn=@(~, ~) app.chooseShapeFile());
-label(g, 8, "Shape file"); place(app.ChooseShapeButton, 8);
+label(g, 9, "Shape file"); place(app.ChooseShapeButton, 9);
 app.ShapeFileLabel = uilabel(g, Text="No shape file chosen", FontColor=[0.5 0.5 0.5]);
-app.ShapeFileLabel.Layout.Row = 9; app.ShapeFileLabel.Layout.Column = [1 2];
+app.ShapeFileLabel.Layout.Row = 10; app.ShapeFileLabel.Layout.Column = [1 2];
 
 app.NPixelsDrop = uidropdown(g, Items=string(lim.NPixels), ItemsData=lim.NPixels, Value=1024);
-label(g, 10, "Grid samples per side"); place(app.NPixelsDrop, 10);
-app.PupilSamplesField = numberRow(g, 11, "Samples across pinhole", 128, lim.PupilSamples);
+label(g, 11, "Grid samples per side"); place(app.NPixelsDrop, 11);
+app.PupilSamplesField = numberRow(g, 12, "Samples across pinhole", 128, lim.PupilSamples);
 app.PupilSamplesField.RoundFractionalValues = "on";
 
 app.ComputeButton = uibutton(g, Text="Compute PSF and theory", ...
     ButtonPushedFcn=@(~, ~) app.computePsf());
-app.ComputeButton.Layout.Row = 12; app.ComputeButton.Layout.Column = [1 2];
+app.ComputeButton.Layout.Row = 13; app.ComputeButton.Layout.Column = [1 2];
 
 app.StatusLabel = uilabel(g, Text="Ready. ISETCam from " + app.Info.isetcamDir, ...
     WordWrap="on", VerticalAlignment="top");
-app.StatusLabel.Layout.Row = 13; app.StatusLabel.Layout.Column = [1 2];
+app.StatusLabel.Layout.Row = 14; app.StatusLabel.Layout.Column = [1 2];
 end
 
 function field = numberRow(g, row, text, value, limits)

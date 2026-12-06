@@ -10,7 +10,7 @@ function out = sweepCase(opts)
 %                        DiameterMax_um >= 1.2 x DiameterMin_um.
 %     NDiameters       - Number of log-spaced diameters. Default 15.
 %     ImageDistance_mm, ObjectDistance_m, Source, Wavelength_nm, Shape,
-%     ShapeFile, NPixels, PupilSamples - as in pinhole.api.psfCase
+%     ShapeFile, NPixels, PupilSamples, MediumIndex - as in pinhole.api.psfCase
 %                        (the diameters are the size D of the enclosing circle)
 %
 %   Output struct out
@@ -22,7 +22,7 @@ function out = sweepCase(opts)
 %                        NaN when the optimum is at the edge of the range
 %     crossover_um, rayleigh_um, oneFresnelZone_um, peakNormD_um - Closed
 %                        forms at the theory wavelength
-%     theoryWavelength_nm
+%     theoryWavelength_nm, mediumIndex
 %     shape            - description, image, openFraction (see shapeDisplay;
 %                        no sizes, as D varies)
 %
@@ -42,6 +42,7 @@ arguments
     opts.NPixels          (1,1) double {mustBeChoice(opts.NPixels, [256 512 1024 2048], "NPixels")} = 1024
     opts.PupilSamples     (1,1) double {mustBeWithin(opts.PupilSamples, "PupilSamples")} = 128
     opts.ShapeFile        (1,1) string {mustBeMaskFile} = ""
+    opts.MediumIndex      (1,1) double {mustBeWithin(opts.MediumIndex, "MediumIndex")} = 1
 end
 ap = loadShape(opts.Shape, opts.ShapeFile, opts.PupilSamples);
 checkBroadband(opts.Source, opts.NPixels, opts.NDiameters);
@@ -73,12 +74,13 @@ out.best.ee50_um      = best.ee50 * 1e6;
 out.best.peakGain_um  = best.peakGain * 1e6;
 out.best.axialGain_um = best.axialGain * 1e6;
 
-t = theoryDisplay(pinhole.theory(1, L, dObj, thWave), thWave);  % D-independent values
+t = theoryDisplay(pinhole.theory(1, L, dObj, thWave, MediumIndex=opts.MediumIndex), thWave);  % D-independent values
 out.crossover_um        = t.crossover_um;
 out.rayleigh_um         = t.rayleigh_um;
 out.oneFresnelZone_um   = t.oneFresnelZone_um;
 out.peakNormD_um        = t.peakNormD_um;
 out.theoryWavelength_nm = thWave;
+out.mediumIndex         = opts.MediumIndex;
 shape = shapeDisplay(ap, NaN);
 out.shape = struct('description', shape.description, 'image', shape.image, ...
     'openFraction', shape.openFraction);

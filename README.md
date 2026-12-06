@@ -23,6 +23,10 @@ than Rayleigh's rule (315 µm). Rayleigh's rule turns out to be the "brightest p
 criterion, which is one open Fresnel zone. See [WORKLOG.md](WORKLOG.md) for all results and
 decisions.
 
+**Animal eyes.** The same model, filled with seawater and limited by photon noise, asks how wide
+the pupil of the pinhole eye of *Nautilus* should be at the light where it lives. See
+[Nautilus: a pinhole eye in dim light](#nautilus-a-pinhole-eye-in-dim-light).
+
 ![The Pinhole Explorer: PSF, MTF and sharpness metrics](figures/explorer-psf.png)
 
 ## What you need on your computer
@@ -116,9 +120,15 @@ run `pinholeExplorer`.
 In the Explorer, set the pinhole on the left and press **Compute PSF and theory**. The tabs show
 the PSF and MTF with their metrics, the closed-form blur curves, a sweep over diameters (with the
 best diameter by MTF50 and EE50), the best diameter at each object distance, a scene rendered
-through the pinhole (which can be opened in ISETCam's `oiWindow`), and the precomputed table of
-best diameters. A broadband (white light) sweep takes a few minutes; MATLAB is busy until it
-finishes.
+through the pinhole (which can be opened in ISETCam's `oiWindow`), the finest grating an eye can
+see above photon noise (**Light limit**, below), and the precomputed table of best diameters. A
+broadband (white light) sweep takes a few minutes; MATLAB is busy until it finishes.
+
+**Water.** *Medium index n* on the left fills the whole light path, object to image, with a medium
+of that refractive index: 1 is air, about 1.34 seawater. The wavelength there is λ/n, so
+diffraction shrinks by n and every √(λL) diameter by √n; the geometric shadow does not change.
+The PSF, theory, sweep, best-vs-distance and light-limit tabs all take it. Rendering a scene
+works in air only (n = 1) and says so.
 
 **Best diameter against object distance, per shape.** For a fixed pinhole, the image only gets
 blurrier as the object comes closer, so there is no single "best distance". What changes with
@@ -144,8 +154,9 @@ that point is left out and the status line asks you to widen the range. At most 
 
 ![The Best vs distance tab: the circle and the vertical slit](figures/explorer-distance.png)
 
-**Pinhole shapes.** The **Shape** list on the left has the circle, seven built-in shapes (square,
-vertical slit, horizontal bar, crescent, U, W, two pinholes) and **mask-file**, a shape you draw
+**Pinhole shapes.** The **Shape** list on the left has the circle, eight built-in shapes (square,
+vertical slit, horizontal bar, crescent, U, W, two pinholes, and a 2:1 oval like the pupil of
+*Nautilus*) and **mask-file**, a shape you draw
 yourself (see [Your own pinhole shape](#your-own-pinhole-shape) below). Every tab works with any
 shape. For a shape, **Diameter D** is the diameter of the circle that encloses it; the first tab
 shows the shape inside that circle, its open area, and MTF50 along x and y as well as the
@@ -167,6 +178,89 @@ pick a file, choose how many rows to resize it to (more rows render more slowly)
 - Phone photos can appear sideways: the rotation that phones store in the file is ignored.
 - *Field of view* sets how wide the picture appears from the pinhole. A very small field of view
   can trigger the sampling warnings shown under the image.
+
+**Large pinholes close to the image.** The PSF, sweep and best-vs-distance tabs compute the
+pinhole's wavefront on a grid, which must hold about 4·D²/(λL) samples across the pinhole. A
+pinhole of a few mm a few mm from the image (an animal eye) needs far more than the largest grid,
+and the calculation stops with a message saying so instead of giving a wrong answer. The
+**Light limit** tab computes the MTF a different way that works at any size.
+
+## Nautilus: a pinhole eye in dim light
+
+*Nautilus* has a lensless pinhole eye, open to the sea and filled with seawater, about 8.7 mm
+deep. It opens its pupil from about 0.4 mm to 2.8 mm as the light fades. A wider pupil blurs the
+image but catches more light; in dim light it is photon noise, not blur, that limits what the
+eye can see. So the best pupil depends on the light.
+
+**Model.** A receptor of diameter d behind the pinhole catches N = R·A·(πd²/4)/L²·Δt·η photons
+in one integration time, from a scene of radiance R through a pinhole of open area A. A grating
+of contrast C is seen while C·MTF_optics·MTF_receptor ≥ k/√N, k noise standard deviations
+(Snyder 1977; Land & Nilsson, *Animal Eyes*). The finest such grating, up to the MTF's first
+null, gives the minimum separable angle; the best pupil makes it smallest. The MTF is computed
+straight from the pinhole's shape (`pinhole.pupilMTF`), which agrees with the wavefront model
+where both work and, unlike it, works for pupils of millimeters. Light is in *lit*, log₁₀
+photons m⁻² s⁻¹ sr⁻¹ nm⁻¹ (Nilsson & Smolka 2021): starlight about 9, sunlight about 18. Daylight
+fades with depth by Beer-Lambert.
+
+**Values** (`matlab/+pinhole/nautilus.m`). Each has a basis: *measured* (in Nautilus, or a
+physical constant), *calculated* (from the values above it), or *estimate* (no Nautilus
+measurement: a best guess, with how it was made). `s_nautilus` prints the same basis lines
+before its results, and the app's **Use Nautilus values** tooltip lists the estimates.
+
+| Value | Used | Basis | Source, or how it was estimated |
+|---|---|---|---|
+| Pupil to retina L | 8.7 mm | measured | Mean of four eyes, 8.0-9.1 mm (Muntz & Raj 1984) |
+| Pupil diameter | 0.4-2.8 mm, typically about 1 mm | measured | Land; Muntz & Raj 1984, citing Hurley et al. 1978 |
+| Medium | seawater, n = 1.34 | measured | Refractive index of seawater in the blue |
+| Wavelength | 465 nm (its pigment's peak) | measured | Hara et al. 1995 |
+| Receptor length | 360 µm | measured | Means of 345-375 µm on three retinas (Muntz & Raj 1984) |
+| Rhabdom absorption coefficient | 0.005 /µm | **estimate** | The value for invertebrate rhabdoms in general (Warrant & Nilsson 1998); not measured in Nautilus |
+| Transduction | 0.5 | **estimate** | The value usually assumed for invertebrates (Warrant 1999); locust measures about 0.6, and in dim light it may be near 1 |
+| Efficiency | 0.42 | calculated | (1 − exp(−0.005/µm × 360 µm)) × 0.5; rests on the two estimates above |
+| Receptor diameter d | 8.0 µm | calculated | The circle with each receptor's share of the retina at 19,767 per mm² (measured, Muntz & Raj 1984, Table 1); the receptors' microvilli interdigitate (Muntz & Wentworth 1987), so each collects from its whole share |
+| Band absorbed | 98.7 nm | calculated | Width of the pigment's absorbance, Govardovskii et al. 2000 template (`pinhole.pigmentBandwidth`) |
+| Integration time Δt | 50 ms | **estimate** | 1/(flicker fusion) for octopus in dim light: 1/(20 Hz) (Hamasaki 1968, as cited in Frontiers in Physiology 2019). A slow, cold-water Nautilus may integrate longer |
+| Daylight just below the surface | 17.5 lit | **estimate** | Sunlit scenes on land are about 18 lit (Nilsson & Smolka 2021); half a log unit off for losses at the sea surface and a sideways line of sight |
+| Water attenuation Kd | 0.025 /m | **estimate** | The middle of the clear open ocean, 0.017 (pure seawater) to 0.033 /m ("tenfold every 70 m"); Morel et al. 2007 measured 0.02-0.03 /m at 490 nm in the clearest ocean. No Coral Sea value |
+| Daytime depths | 160-225 m (resting), 489-700 m (foraging) | measured | Tagged animals at Osprey Reef (Dunstan et al. 2011) |
+| Measured acuity | 5.5-11.25° (one stripe) | measured | Optomotor drum: 11.25° stripes followed, 5.5° not (Muntz & Raj 1984) |
+| Drum light | 17 cd/m² | measured | Muntz & Raj 1984 |
+| Drum lamp spectrum | CIE F2 | **estimate** | The standard cool white fluorescent spectrum, for the "Sylvania F40 coolwhite" tubes they used; the tubes' own spectrum was not measured |
+
+The estimates have no Nautilus measurement behind them. Most only scale the photon count, so an
+error in one slides the results along the light axis: a factor of 2 in efficiency, integration
+time or surface light is 0.3 lit. Kd matters most: across the clear open ocean (0.017-0.033 /m)
+the light at 192 m ranges over 14.7-16.1 lit, and at 594 m over 9.0-13.1 lit.
+
+**Results** (`make nautilus`; the numbers are in [WORKLOG.md](WORKLOG.md)):
+
+- In bright light the best pupil is about 90-100 µm, the pure-optics optimum for this eye. It
+  grows quickly as the light fades: over 1 mm by 12 lit for a full-contrast grating.
+- At the resting depths (15.1-15.8 lit) the best pupil is about 0.09 mm for a full-contrast
+  grating, or 0.16-0.32 mm for a natural one (C = 0.3, k = 2); Nautilus's smallest pupil is
+  0.4 mm. At the foraging depths (9.9-12.2 lit) it is 1.3 mm or more, or nothing is visible at
+  all.
+- At the light of the acuity experiment (17 cd/m² under CIE F2 cool white fluorescent light, as
+  the 465 nm pigment absorbs it: 14.5 lit, `pinhole.lampLit`) the model predicts 1.2° (0.4 mm
+  pupil), 2.9° (1 mm, typical) and 7.7° (2.8 mm), or 4.6°, 4.0° and 8.7° with C = 0.3, k = 2.
+  The measured range is 5.5-11.25°, and Muntz & Raj's geometric estimate for a 1 mm pupil is
+  6.5°. The model is in range only for a wide pupil; at the typical pupil it is sharper than
+  measured. Given the estimates this is a consistency check, not a test.
+- Water hardly matters in dim light, where blur is geometric; it only shrinks the bright-light
+  optimum by √1.34. A 2:1 oval needs to be somewhat larger than a circle.
+
+![Best pupil against light, with the Nautilus pupil range and daytime depths](figures/nautilus-best-diameter.png)
+
+**In the Explorer**, the **Light limit** tab does the same for any eye: press **Use Nautilus
+values** (it sets the image distance, light, wavelength and medium on the left, and the receptor
+and water on the tab), then **Run**. The left plot shows the minimum separable angle against
+pupil diameter at each light level; the right plot shows the best pupil against light. Nautilus's
+pupil range, measured acuity and daytime depths are shaded. Shape, image distance and the rest
+come from the left panel, so other eyes and shapes can be tried. With the defaults (21 diameters,
+12 light levels) a circle takes a few seconds; other shapes, which are averaged over 12
+directions, take up to a minute.
+
+![The Light limit tab with the Nautilus values](figures/explorer-light.png)
 
 ## Your own pinhole shape
 
@@ -245,7 +339,8 @@ scene); use a scene with more rows or a narrower field of view.
 | `make test` | Run the tests; `make test TEST_NAME='test_api/*'` runs some of them |
 | `make test-gui` | Tests that type and click in a visible window (not part of `verify`) |
 | `make lint` | Report MATLAB code issues, changing nothing |
-| `make figures` | Rerun the analysis scripts that write `figures/` and `results/` (about 9 minutes the first time); `SHAPE=crescent` or `SHAPE_FILE=shapes/my.png` for another shape |
+| `make figures` | Rerun the analysis scripts that write `figures/` and `results/` (about 11 minutes the first time); `SHAPE=crescent` or `SHAPE_FILE=shapes/my.png` for another shape |
+| `make nautilus` | Rerun only the Nautilus analysis: `figures/nautilus-*.png` and the printed checks (about 2 minutes) |
 | `make shape-template` | Write `shapes/template.png` to draw a shape on, and an example |
 | `make shape-check SHAPE_FILE=...` | Check a shape image against the rules and describe it |
 | `make screenshots` | Save a picture of each Explorer tab in `figures/explorer-*.png` |
@@ -264,13 +359,14 @@ touch your own MATLAB settings.
 ## Rerunning the analysis (`make figures`)
 
 `make figures` is a command you type in a terminal, not something in the Explorer. It runs the
-three analysis scripts in `matlab/`, one after another, in a MATLAB without a window:
+four analysis scripts in `matlab/`, one after another, in a MATLAB without a window:
 
 | Script | Takes | Writes |
 |---|---|---|
 | `s_pinholeTheory.m` | seconds | `figures/pinhole-blur-theory.png` (circle formulas, the same for every shape) |
 | `s_pinholeSweep.m` | about 9 minutes, or seconds when it can reuse its saved results | `results/sweep.mat` (not in git), `results/bestDiameters.csv`, `figures/pinhole-mtf50-vs-diameter.png`, `figures/pinhole-best-vs-distance.png`, `figures/pinhole-best-vs-wavelength.png` |
 | `s_pinholeRender.m` | a minute or so | `figures/pinhole-render-psf-and-image.png`, `figures/pinhole-render-slanted-edge.png` |
+| `s_nautilus.m` | about 2 minutes | `figures/nautilus-best-diameter.png`, `figures/nautilus-acuity-vs-diameter.png`, `figures/nautilus-best-diameter-variants.png`, and the printed checks (its own values, in `+pinhole/nautilus.m`; it ignores `SHAPE`) |
 
 For another shape (`make figures SHAPE=crescent`, or `SHAPE_FILE=shapes/my.png`), each output
 name gets the shape added (`results/bestDiameters-crescent.csv`, ...), the table gets two more
@@ -303,7 +399,7 @@ run `startup_pinhole`, then for example `s_pinholeSweep` (the circle; for a shap
 
 ### Changing the sweep parameters
 
-All three scripts read their parameters from one file,
+The first three scripts read their parameters from one file,
 [matlab/pinholeParameters.m](matlab/pinholeParameters.m), in its `%% Parameters` section:
 
 ```matlab
@@ -352,10 +448,10 @@ row makes the test fail. To experiment without committing, put everything back a
 |---|---|
 | `matlab/pinholeExplorer.m` | Opens the Explorer |
 | `matlab/+pinhole/+app/@Explorer/` | The Explorer window (draws only): one file for the class, one per tab's layout and drawing |
-| `matlab/+pinhole/+api/` | The functions the window calls (`psfCase`, `theoryCurves`, `sweepCase`, `bestVsDistanceCase`, `renderCase`, `bestTable`): inputs and outputs in display units, validated |
-| `matlab/+pinhole/` | The physics: `createWvf`, `theory`, `psfMetrics`, `sweep`, `renderScene`, `aperture` (pinhole shapes), `makeScene` (scenes), … |
+| `matlab/+pinhole/+api/` | The functions the window calls (`psfCase`, `theoryCurves`, `sweepCase`, `bestVsDistanceCase`, `photonCase`, `renderCase`, `bestTable`): inputs and outputs in display units, validated |
+| `matlab/+pinhole/` | The physics: `createWvf`, `theory`, `psfMetrics`, `sweep`, `renderScene`, `aperture` (pinhole shapes), `makeScene` (scenes), `pupilMTF`, `photonLimit`, `depthRadiance`, `nautilus` (its values and sources), … |
 | `matlab/fise_pinholeBestSize.m` | Tutorial for FISE 9.3.3 (about 1 minute) |
-| `matlab/s_pinholeTheory.m`, `s_pinholeSweep.m`, `s_pinholeRender.m` | The analysis scripts behind the figures |
+| `matlab/s_pinholeTheory.m`, `s_pinholeSweep.m`, `s_pinholeRender.m`, `s_nautilus.m` | The analysis scripts behind the figures |
 | `matlab/pinholeParameters.m` | The parameters of those scripts, in one place |
 | `matlab/pinholeShapeCheck.m`, `pinholeShapeTemplate.m` | `make shape-check` and `make shape-template` |
 | `shapes/` | Pinhole shape images: the template, an example, and your own |

@@ -1,7 +1,14 @@
-function t = theory(D, L, dObj, waveNM)
+function t = theory(D, L, dObj, waveNM, opts)
 %THEORY Closed-form pinhole blur sizes and candidate "best" diameters.
 %
 %   t = pinhole.theory(D, L, dObj, waveNM)
+%   t = pinhole.theory(D, L, dObj, waveNM, MediumIndex=n)
+%
+%   Name-Value input
+%     MediumIndex - Refractive index n of the medium that fills the whole
+%                   light path, object to image (1, air). Water is about
+%                   1.34. Every formula then uses the wavelength in the
+%                   medium, lambda/n; waveNM stays the vacuum wavelength.
 %
 %   Inputs (implicit expansion applies, so any mix of scalars and
 %   compatible arrays works):
@@ -42,9 +49,10 @@ arguments
     L      double {mustBePositive}
     dObj   double {mustBePositive}
     waveNM double {mustBePositive}
+    opts.MediumIndex (1,1) double {mustBeGreaterThanOrEqual(opts.MediumIndex, 1)} = 1
 end
 
-lambda = waveNM * 1e-9;
+lambda = waveNM * 1e-9 / opts.MediumIndex;   % wavelength in the medium
 invLeff = 1./L + 1./dObj;           % diopters
 x0 = fzero(@(x) tan(x) - 2*x, 1.1); % 1.1656, root of tan(x) = 2x
 

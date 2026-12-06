@@ -57,7 +57,7 @@ arguments
 end
 
 BUILT_IN = ["circle" "square" "slit-vertical" "bar-horizontal" "crescent" ...
-    "u-shape" "w-shape" "two-pinholes"];
+    "u-shape" "w-shape" "two-pinholes" "oval"];
 SHAPES = [BUILT_IN "mask-file"];
 N_BUILT_IN = 1024;              % mask samples per side for the built-in shapes
 FILE_SIDE = [64 4096];          % allowed pixels per side for a mask file
@@ -127,6 +127,8 @@ switch shape
         inside = distanceToPolyline(x, y, corners) < 0.06;
     case "two-pinholes"     % two holes 0.3 D across, centers 0.6 D apart
         inside = hypot(abs(x) - 0.3, y) < 0.15;
+    case "oval"             % ellipse 0.96 D wide, 0.48 D tall (Nautilus, about 2:1)
+        inside = (x / 0.48).^2 + (y / 0.24).^2 < 1;
 end
 end
 
