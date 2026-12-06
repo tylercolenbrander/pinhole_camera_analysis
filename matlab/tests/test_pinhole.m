@@ -136,6 +136,13 @@ tc.verifyError(@() pinhole.aperture("triangle"), 'pinhole:aperture:unknownShape'
 tc.verifyError(@() pinhole.makeScene("nope", 10), 'pinhole:makeScene:unknownScene');
 end
 
+function testWvfGridGuardForCircle(tc)
+% A circular pinhole too large for the grid is refused, as other shapes are,
+% instead of being cut off by the grid edge.
+tc.verifyError(@() pinhole.createWvf(2e-3, 8.7e-3, Inf, 465, NPixels=512, Compute=false), ...
+    'pinhole:createWvf:grid');
+end
+
 function testImageFileSceneGrayAndIndexed(tc)
 % A grayscale PNG keeps its aspect ratio at the requested rows; an
 % indexed GIF is read through its color map (red stays red).

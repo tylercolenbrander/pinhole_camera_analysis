@@ -58,9 +58,13 @@ function [wvf, info] = createWvf(D, L, dObj, waveNM, opts)
 %   (b) the PSF window N*dx is at least FieldFactor times the blur.
 %   For a non-circular shape the diffraction blur is that of its narrowest
 %   opening (a slit spreads light across its width), so the window is
-%   sized from that width; the pupil must then still fit in half the grid
-%   (pinhole:createWvf:grid otherwise).
+%   sized from that width.
 %   Condition (b) also keeps the defocus phase from aliasing in the pupil.
+%   For every shape the pupil must then fit in half the grid, or the PSF
+%   is cut off or aliased (pinhole:createWvf:grid).  Condition (b) alone
+%   puts about 4*D^2/(lambda*L) samples across the pinhole, so a large
+%   pinhole close to the image cannot be computed this way;
+%   pinhole.pupilMTF computes its MTF directly.
 %
 %   Water.  In a medium of index n the Fresnel field on the image plane is
 %   FT[P(xi) exp(i*pi*n*xi^2*(1/L + 1/dObj)/lambda)] at frequency
@@ -72,7 +76,8 @@ function [wvf, info] = createWvf(D, L, dObj, waveNM, opts)
 %   rendering, which sets the image size from the focal length; see
 %   pinhole.renderScene.
 %
-%   See also pinhole.theory, pinhole.psfMetrics, wvfCreate, wvfCompute.
+%   See also pinhole.theory, pinhole.psfMetrics, pinhole.pupilMTF, wvfCreate,
+%   wvfCompute.
 
 arguments
     D      (1,1) double {mustBePositive}
@@ -132,10 +137,12 @@ info.openArea          = ap.openFraction * D^2;
 info.minOpeningSamples = ap.minWidthFraction * info.pupilSamples;
 info.aperture          = ap;
 
-if ~isempty(ap.isetcamMask) && info.pupilSamples > N/2
-    error('pinhole:createWvf:grid', ['The pinhole spans %.0f of %d grid samples; ' ...
-        'its narrowest opening needs a wide PSF window. Use a larger grid ' ...
-        '(NPixels) or fewer samples across the pinhole.'], info.pupilSamples, N);
+if info.pupilSamples > N/2
+    error('pinhole:createWvf:grid', ['The pinhole spans %.0f of %d grid samples, more ' ...
+        'than half the grid, so its PSF would be cut off or aliased. This happens ' ...
+        'when the pinhole is large for its distance to the image (D^2/(lambda L) ' ...
+        'large) or its narrowest opening is small. Use a larger grid (NPixels), a ' ...
+        'smaller pinhole or a longer image distance.'], info.pupilSamples, N);
 end
 if opts.Compute
     wvf = wvfCompute(wvf, 'aperture', ap.isetcamMask);
