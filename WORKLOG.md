@@ -761,6 +761,120 @@ sweeps the object distance, to find the optimal distance for different pinhole s
 - The light theme, and macOS/Linux.
 - Typing into the new fields with real clicks (the GUI test only presses Clear).
 
+## 2026-12-05: Water and photon noise, for the eye of Nautilus (branch `feature/nautilus`)
+
+**Request.** The user asked whether the angle of the incoming light on different pinhole shapes
+is worth modeling, and what the model could say about animal eyes.
+- Answered: in this paraxial model the angle changes nothing. What really changes off axis is
+  foreshortening of the pupil, the wall thickness, and the shape of the retina.
+- Proposed instead: water, photon noise, lens vs pinhole, off-axis performance, retinal
+  sampling, slit pupils. The user chose water and photon noise for *Nautilus* first, with an app
+  tab in the same round, after a literature search.
+
+**C and k, explained on request.** C is the contrast of the grating, k the number of noise
+standard deviations needed to see it. Only k/C matters, and it acts as a change of light:
+halving C equals 2·log10(2) = 0.6 lit less light. Defaults C = 1, k = 1 (the textbook
+"finest grating at all"); a realistic case C = 0.3, k = 2 is shown beside it.
+
+**Literature values** (all in `+pinhole/nautilus.m`, with sources; user approved):
+- L = 8.7 mm (8.0-9.1, four eyes) and rhabdom length 360 µm: Muntz & Raj 1984, J Exp Biol 109.
+- Pupil 0.4-2.8 mm with light: Land. Oval, about 2:1 (Muntz & Raj's model pupils).
+- Seawater n = 1.34. Rhodopsin peak 465 nm: Hara et al. 1995, Zool Sci 12.
+- Absorption 0.005/µm: Warrant & Nilsson 1998, as cited. Absorbed fraction 0.84.
+- Daytime depths 160-225 m (resting) and 489-700 m (foraging): Dunstan et al. 2011, PLoS ONE 6.
+- Measured acuity 5.5-11.25° (optomotor drum, 17 cd/m²): Muntz & Raj 1984 (their own estimate
+  about 6.5° for a 1 mm pupil).
+- Provisional, no Nautilus measurement found: transduction 0.5 (efficiency 0.42), receptor
+  diameter 5 µm, integration time 50 ms, band 100 nm, surface light 17.5 lit, Kd 0.025/m.
+- Light in lit, log10 photons m⁻² s⁻¹ sr⁻¹ nm⁻¹ (Nilsson & Smolka 2021).
+
+**Water.** `MediumIndex` n in `theory` (λ/n), `createWvf` (the vacuum calculation with L/n and
+dObj/n, PSF on the real image plane), `sweep`, every `pinhole.api` case and the app.
+`renderCase` refuses n ≠ 1: ISETCam sets the image size from the focal length, so the reduced
+distances would give the wrong image size.
+
+**Bug found in the water commit.** `psfCase` reused `n` for the grid size, overwriting the
+medium index: in water the MTF was cropped at the wrong frequency and `mediumIndex` came back as
+1024. Found by the existing `testPsfCaseDisplayAxes`; the water test now checks both, and failed
+on the old code first. Fixed in its own commit.
+
+**The grid limit (decision needed; user chose option 1 plus the guard).**
+- The wavefront grid needs about 4·D²/(λL) samples across the pinhole. With Nautilus
+  (L = 8.7 mm, λ/n ≈ 347 nm) a 2048 grid holds about 1.2 mm (circle), 0.9 mm (other shapes);
+  the pupil goes to 2.8 mm.
+- On `main`, a circle that did not fit was cut off by the grid edge silently. Analyses so far
+  (L = 50 mm, D ≤ 1.5 mm) are inside the limit.
+- Options offered: (1) compute the MTF directly from the pupil, (2) shadow MTF × diffraction
+  MTF (approximate exactly where the optimum is), (3) cap D. The user chose (1) plus a guard.
+- **Guard:** `createWvf` now refuses every shape, the circle included, whose pupil spans more
+  than half the grid (`pinhole:createWvf:grid`), with a message saying what to change.
+- **`pinhole.pupilMTF`:** the OTF as the autocorrelation of the pupil with its defocus phase,
+  per direction, averaged over 12 directions (1 for the circle). At the frequencies a photon
+  limit needs, the phase makes only a few cycles across the pinhole, so 256 samples are enough
+  at any size. Checks: the diffraction MTF of a small pinhole (within 0.01), the shadow MTF
+  |2J1(πBf)/(πBf)| of a 2.8 mm pinhole in water at infinity and at dObj = L (within 0.01),
+  water = vacuum at λ/n, and the wavefront MTF along x and y for a circle and an oval at 150 and
+  400 µm (within 0.02).
+  - Not compared with psfMetrics' ring average: its first rings mix frequencies up to 1.4 times
+    their label (the ring at df includes the diagonal samples at 1.41 df), so it reads 0.03-0.04
+    low there. That is a property of psfMetrics, not changed here.
+- **Departure from the plan, said here:** I proposed using `pupilMTF` only where the grid
+  cannot hold the pupil. `photonCase` uses it for every diameter instead, so the curves have no
+  seam where one method hands over to the other, right where the optimum is.
+- Speed: x and y parts of the phase factor computed separately, 128 frequencies in
+  photonCase (0.3% change in a cutoff against 256). A circle takes about 0.3 s per diameter,
+  other shapes about 2 s.
+
+**Photon limit.** `pinhole.photonLimit`: N = R·A·(πd²/4)/L²·Δt·η; cutoff where
+MTF_optics·MTF_receptor = k/(C√N) (Snyder 1977; Land & Nilsson), minimum separable angle
+1/(2·cutoff). Hand-calculation test against fzero.
+- **First null (decision).** The first figures showed the cutoff jumping from one diameter to
+  the next in bright light. A large pinhole's MTF has nulls; when the threshold is very low a
+  null that does not quite reach it let the cutoff run on to a later lobe, which is spurious
+  resolution (reversed contrast). The cutoff now stops at the first null (first local minimum
+  of optics × receptor, refined where the flanks meet); `p.null` reports it. Test written first
+  and seen failing. The curves are now smooth, and the bright-light best pupil of air and the
+  oval no longer drifts up.
+
+**Also added.** The "oval" shape (0.96 D × 0.48 D); `pinhole.depthRadiance` (Beer-Lambert in
+lit); `pinhole.api.photonCase` (diameters × light levels in display units, best D per level,
+depth bands); `init().nautilus`; `s_nautilus.m` and `make nautilus` (also in `make figures`);
+the app's **Light limit** tab with **Use Nautilus values**; a GUI test that clicks that button.
+
+**Results** (`make nautilus`, circle unless stated; C = 1, k = 1 unless stated).
+- Bright light: best pupil 90-100 µm, the optics-only optimum for this eye. It grows fast as the
+  light fades: about 2 mm at 12 lit.
+- Resting depths 160-225 m (15.8-15.1 lit): best pupil 88-106 µm; 229-491 µm with C = 0.3,
+  k = 2. Nautilus's smallest pupil is 400 µm.
+- Foraging depths 489-700 m (12.2-9.9 lit): best pupil 1973 µm at 12.2 lit, and nothing visible
+  at all at the deep end; with C = 0.3, k = 2 nothing is visible there.
+- Acuity at the drum light (17 cd/m², converted roughly to 15.2 lit): 1.2° (0.4 mm pupil) to
+  7.7° (2.8 mm); 2.5-8.4° with C = 0.3, k = 2. Measured: 5.5-11.25°. In range for a wide pupil.
+  Not made a hard test: the light conversion is rough and six inputs are provisional.
+- Sensitivity: a factor of 2 in efficiency, integration time, band or surface light is 0.30
+  lit; in receptor diameter 0.60 lit plus a change of receptor blur. Kd dominates: ×2 moves the
+  light at 192 m by 2.1 lit (best pupil 92 → 540 µm), at 594 m by 6.5 lit.
+- Water vs air: the same best pupil in dim light (geometric blur); in bright light water's is
+  smaller by about √1.34. The 2:1 oval's best long axis is larger than the circle's diameter.
+- Reading: the model puts Nautilus's pupil range (0.4-2.8 mm) at about 12-13.5 lit for an ideal
+  grating, or 13.5-15.5 lit for a natural one, near the light at its resting depths, while at the
+  foraging depths even its widest pupil sees little. With six provisional values this is a
+  direction, not a conclusion.
+
+**Verified.**
+- `make verify`: lint clean, 81 tests passed (57 on `main`). `make test-gui`: 7 passed.
+- Every new `pinhole.api` and physics test was seen failing before the code that makes it pass.
+- `make nautilus` runs in about 1 min 40 s; I looked at its three figures.
+- `make screenshots`: I looked at the Light limit tab on Windows 11, MATLAB R2026b, dark theme,
+  and fixed what I saw (a cut-off title, a squeezed legend, repeating colors, a truncated hint).
+
+**Not verified.**
+- The light theme, macOS/Linux, and other screen sizes.
+- The Light limit tab with other shapes or a mask file in the window (only through tests).
+- `make figures` as a whole (only `make nautilus` was run; the other scripts are unchanged
+  apart from what they call, and the guard does not trigger at their sizes).
+- The provisional values, and the lit value of the drum experiment.
+
 ## Results
 
 L = 50 mm. Diameters in µm. Theory columns for the broadband rows use 555 nm. The full table is in
@@ -867,6 +981,19 @@ L = 50 mm. Diameters in µm. Theory columns for the broadband rows use 555 nm. T
   oiCompute's pupil grid at 400 nm (a gap that affected large circles too: at the default
   16 degrees and 384-512 pixels, D above roughly 1 mm). Consider choosing the scene's pixel count
   from D automatically instead of only warning.
+- **Nautilus: next steps** (branch `feature/nautilus`, see 2026-12-05).
+  - Replace the provisional values: receptor diameter (Muntz & Wentworth 1987, Biol Bull 173,
+    may give it), integration time, transduction, the band, and the light at Osprey Reef
+    depths (surface radiance and Kd for blue light).
+  - Convert the drum experiment's 17 cd/m² to lit properly (the lamp's spectrum), then decide
+    whether the acuity check can become a test.
+  - Decide whether D for the oval should be the long axis (now) or the area-equivalent
+    diameter, and whether the slit's orientation matters for the gratings Nautilus needs.
+  - Review the first-null rule for the cutoff with someone who knows the vision literature.
+  - The Light limit tab takes up to a minute for non-circular shapes (12 directions); consider
+    fewer directions or a cancel button.
+  - Next animal-eye analyses from the same session: lens vs pinhole, off-axis performance,
+    retinal sampling, slit pupils.
 - **The web app, parked.** `feature/web-app` stays as it was left (unverified: the container
   license was never activated). Revisit it only if people without MATLAB need access.
 
@@ -880,7 +1007,7 @@ L = 50 mm. Diameters in µm. Theory columns for the broadband rows use 555 nm. T
 - **Vary L (optional).** Repeat the sweep at several L (e.g. 10, 50, 200 mm) to show the
   √(λL) scaling directly.
 - **Pinhole shapes from animal eyes.** Built-in now: vertical slit, horizontal bar, crescent,
-  U, W, two pinholes (and a square). Still to do: compare the best sizes across shapes in one
+  U, W, two pinholes, oval (and a square). Still to do: compare the best sizes across shapes in one
   figure, and relate each to the animal's eye (pupil dimensions from the literature).
 - **Report two `ISO12233` issues to ISETCam** (with the user's approval): the fixed 0.2 cyc/mm
   MTF50 grid, and the missing edge-angle frequency correction (see Rendering checks).
@@ -894,8 +1021,8 @@ L = 50 mm. Diameters in µm. Theory columns for the broadband rows use 555 nm. T
 - **Animal eyes.** Why are different animals' eyes and pupils tuned for different scenarios
   (predator vs prey, day vs night, aquatic vs terrestrial, horizon-scanning)? Why do pupils change
   size (light level, depth of field vs diffraction), and how does that trade-off relate to the
-  best-pinhole analysis here? *Nautilus* has a true pinhole eye with no lens, which may make a
-  good example.
+  best-pinhole analysis here? *Nautilus* has a true pinhole eye with no lens: started on
+  2026-12-05 (photon noise and water).
 - **Color and wavelength.** How should color and wavelength be treated, and how do they affect
   the results? The best size scales as √λ, so a pinhole cannot be optimal for every wavelength at
   once. Which weighting matters (photopic luminance, a sensor's spectral QE, a source spectrum)?
