@@ -875,6 +875,24 @@ the app's **Light limit** tab with **Use Nautilus values**; a GUI test that clic
   apart from what they call, and the guard does not trigger at their sizes).
 - The provisional values, and the lit value of the drum experiment.
 
+## 2026-12-05: Three methods slides for a presentation
+
+- Made a three-slide deck summarizing the methods, as a claude.ai Slides artifact (private, not
+  in the repository): (1) the pinhole as wavefront optics, the Fresnel PSF and sampling, with
+  `pinhole-blur-theory.png`; (2) the sweep, the three metrics, best-D fit and validation, with
+  `pinhole-mtf50-vs-diameter.png` and the 229 µm headline; (3) water and photon noise for
+  Nautilus, with `nautilus-best-diameter.png`. Each slide has speaker notes.
+- Numbers come from this file's Results and the README; no code or figures changed.
+- Not verified: the rendered layout of each slide (written to fit, not previewed).
+- Simplified on request: a headline and two visuals per slide, a one-line caption each; detail
+  moved to the speaker notes. Slide 1 got a drawn pinhole-geometry diagram, slide 2
+  `pinhole-render-psf-and-image.png`, slide 3 `nautilus-acuity-vs-diameter.png`.
+- 2026-12-06: restructured into 7 slides, retitled "Pinhole Camera Analysis". Methods (3): the
+  optics model; a two-row flow diagram (scoring sharpness; the photon-noise light limit); the
+  Pinhole Explorer app (`explorer-shape.png`, `explorer-render.png`). Results, circle (2): the
+  MTF50 sweep; best D against distance and wavelength. Results, Nautilus (2): acuity against
+  pupil with key numbers; best pupil against light and the water/air/oval variants.
+
 ## Results
 
 L = 50 mm. Diameters in µm. Theory columns for the broadband rows use 555 nm. The full table is in
