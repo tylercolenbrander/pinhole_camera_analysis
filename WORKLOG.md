@@ -892,6 +892,11 @@ the app's **Light limit** tab with **Use Nautilus values**; a GUI test that clic
   Pinhole Explorer app (`explorer-shape.png`, `explorer-render.png`). Results, circle (2): the
   MTF50 sweep; best D against distance and wavelength. Results, Nautilus (2): acuity against
   pupil with key numbers; best pupil against light and the water/air/oval variants.
+- Slide 2 narrowed to the sharpness pipeline only (photon-noise row dropped), as five rows of
+  step / equation / code: `pinhole.aperture`, `wvfCreate`/`wvfSet` with
+  `wvfDefocusDioptersToMicrons`, `wvfCompute`/`wvfGet` (+ `ieReadSpectra` for white light),
+  `pinhole.psfMetrics`, `pinhole.bestDiameter`. Code lines are simplified from `createWvf.m`,
+  `broadbandPSF.m`, `psfMetrics.m` and `bestDiameter.m`.
 
 ## 2026-12-06: Nautilus values from the literature
 
