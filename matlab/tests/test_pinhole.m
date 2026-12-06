@@ -254,6 +254,20 @@ tc.verifyEqual(a.freq, b.freq, 'RelTol', 1e-12);
 tc.verifyEqual(a.mtf, b.mtf, 'AbsTol', 1e-12);
 end
 
+function testPhotonLimitStopsAtFirstNull(tc)
+% Past the first null of the MTF the grating is seen with reversed
+% contrast (spurious resolution).  In bright light, when the null does not
+% quite reach the threshold, the cutoff is the null, not a later lobe.
+f = linspace(0, 5e4, 2001);
+B = 1e-4;                                       % a 100 um shadow
+mtf = abs(2*besselj(1, pi*B*f) ./ (pi*B*f)) + 1e-3;   % nulls filled in a little
+mtf(1) = 1;
+p = pinhole.photonLimit(f, mtf, 1e-6, 0.01, 1e30, ReceptorDiameter=1e-7);
+fNull = fzero(@(x) besselj(1, x), 3.8) / (pi*B);   % first zero of 2 J1(x)/x
+tc.verifyLessThan(p.threshold, 1e-3, "the threshold is below the filled-in null");
+tc.verifyEqual(p.cutoff, fNull, 'RelTol', 0.01);
+end
+
 function testPhotonLimitDarkAndVector(tc)
 % Too few photons: nothing is detectable (cutoff 0).  Radiance may be a
 % vector; more light never lowers the cutoff.
