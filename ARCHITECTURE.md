@@ -42,9 +42,12 @@ matlab/              all MATLAB code
                      extension points; pupilMTF.m (the MTF straight from the
                      shape, for pinholes too large for the wavefront grid),
                      photonLimit.m (finest grating above photon noise),
-                     depthRadiance.m (daylight with depth) and nautilus.m
-                     (the Nautilus eye's values and their sources, the one
-                     place they live)
+                     depthRadiance.m (daylight with depth),
+                     pigmentAbsorbance.m and pigmentBandwidth.m (the visual
+                     pigment template and its width), lampLit.m (a lamp-lit
+                     luminance as the pigment absorbs it, from ISETCam lamp
+                     spectra) and nautilus.m (the Nautilus eye's values and
+                     their sources, the one place they live)
   +pinhole/+api/     the backend boundary the app calls: display units in
                      (named, validated), converted to SI, plot-ready structs
                      out, no drawing (init, psfCase, sweepCase,
@@ -223,6 +226,10 @@ Makefile  README.md  ARCHITECTURE.md  AGENTS.md  CLAUDE.md  WORKLOG.md
   ones), so its curves have no seam where one method hands over to the other.
 - `photonLimit` stops the cutoff at the MTF's first null: past it, gratings
   are seen with reversed contrast (spurious resolution).
+- Light is per nm at the pigment's peak (lit). `pinhole.pigmentBandwidth`
+  (the Govardovskii et al. 2000 template) turns it into photons; for a lamp
+  with spectral lines, `pinhole.lampLit` averages its photon radiance over
+  the same template, so the two stay consistent.
 - Validation: `pinhole.api` checks a shape file (`mustBeMaskFile`) and its
   sampling (`loadShape`: at least 4 pupil samples across the narrowest
   opening, `pinhole:api:shapeSampling`, naming the PupilSamples to use);
@@ -255,7 +262,9 @@ Makefile  README.md  ARCHITECTURE.md  AGENTS.md  CLAUDE.md  WORKLOG.md
 - `test_pinhole.m` checks the physics against closed-form limits (Airy,
   geometric shadow, exact Fresnel on-axis irradiance) and grid convergence;
   water against λ/n; `pupilMTF` against the diffraction and geometric limits
-  and against the wavefront MTF; `photonLimit` against a hand calculation.
+  and against the wavefront MTF; `photonLimit` against a hand calculation;
+  the pigment template's peak and width, and `lampLit` against an
+  equal-energy lamp worked by hand.
 - `test_shapes.m` checks non-circular pinholes against closed forms: a
   rectangle's MTF50 along x and y in the far field (w/(2 lambda L)) and with
   defocus (the separable defocused-slit OTF), its peak A/(lambda L)^2, the

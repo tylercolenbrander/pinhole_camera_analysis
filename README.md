@@ -207,36 +207,40 @@ fades with depth by Beer-Lambert.
 | Value | Used | Source |
 |---|---|---|
 | Pupil to retina L | 8.7 mm | Muntz & Raj 1984 |
-| Pupil diameter | 0.4-2.8 mm | Land |
+| Pupil diameter | 0.4-2.8 mm, typically about 1 mm | Land; Muntz & Raj 1984 (citing Hurley et al. 1978) |
 | Medium | seawater, n = 1.34 | |
 | Wavelength | 465 nm (its pigment's peak) | Hara et al. 1995 |
 | Receptor absorption | 1 − exp(−0.005/µm × 360 µm) = 0.84 | Muntz & Raj 1984; Warrant & Nilsson 1998 |
+| Receptor diameter d | 8.0 µm: the circle with each receptor's share of the retina at 19,767 per mm² | Muntz & Raj 1984 (Table 1); Muntz & Wentworth 1987 |
+| Band absorbed | 98.7 nm: the width of the pigment's absorbance | Govardovskii et al. 2000 template (`pinhole.pigmentBandwidth`) |
 | Daytime depths | 160-225 m (resting), 489-700 m (foraging) | Dunstan et al. 2011 |
-| Measured acuity | 5.5-11.25° | Muntz & Raj 1984 |
-| Transduction (efficiency 0.42 with absorption) | 0.5 | **provisional** |
-| Receptor diameter d | 5 µm | **provisional** |
+| Measured acuity | 5.5-11.25° (one stripe), drum at 17 cd/m² under cool white fluorescent light | Muntz & Raj 1984 |
+| Transduction (efficiency 0.42 with absorption) | 0.5 | **provisional**: the value usually assumed for invertebrates (Warrant 1999) |
 | Integration time Δt | 50 ms | **provisional** |
-| Band absorbed | 100 nm | **provisional** |
 | Daylight just below the surface | 17.5 lit | **provisional** |
-| Water attenuation Kd | 0.025 /m | **provisional** |
+| Water attenuation Kd | 0.025 /m | **provisional**: clear open ocean is 0.02-0.03 /m at 490 nm (Morel et al. 2007) |
 
+The receptors' microvilli interdigitate with their neighbors' (Muntz & Wentworth 1987), so each
+receptor collects light from its whole share of the retina; hence d from the receptor density.
 The provisional values have no Nautilus measurement behind them. Most only scale the photon
 count, so an error in one slides the results along the light axis: a factor of 2 in efficiency,
-integration time, band or surface light is 0.3 lit, in receptor diameter 0.6 lit (and it changes
-the receptor's own blur). Kd matters most: a factor of 2 moves the light at 200 m by about 2 lit.
+integration time or surface light is 0.3 lit. Kd matters most: across the clear open ocean
+(0.017-0.033 /m) the light at 192 m ranges over 14.7-16.1 lit, and at 594 m over 9.0-13.1 lit.
 
 **Results** (`make nautilus`; the numbers are in [WORKLOG.md](WORKLOG.md)):
 
 - In bright light the best pupil is about 90-100 µm, the pure-optics optimum for this eye. It
-  grows quickly as the light fades: about 2 mm at 12 lit for a full-contrast grating.
-- At the resting depths (about 15-16 lit) the best pupil is about 0.1 mm for a full-contrast
-  grating, or 0.2-0.5 mm for a natural one (C = 0.3, k = 2); Nautilus's smallest pupil is 0.4 mm.
-  At the foraging depths (10-12 lit) it is 2 mm or more, Nautilus's largest pupil, or nothing is
-  visible at all.
-- At the light of the acuity experiment (about 15 lit, a rough conversion from 17 cd/m²) the
-  model predicts 1.2° (0.4 mm pupil) to 7.7° (2.8 mm), or 2.5-8.4° with C = 0.3, k = 2; the
-  measured range is 5.5-11.25°. The model is in the right range for a wide pupil, but given the
-  provisional values this is a consistency check, not a test.
+  grows quickly as the light fades: over 1 mm by 12 lit for a full-contrast grating.
+- At the resting depths (15.1-15.8 lit) the best pupil is about 0.09 mm for a full-contrast
+  grating, or 0.16-0.32 mm for a natural one (C = 0.3, k = 2); Nautilus's smallest pupil is
+  0.4 mm. At the foraging depths (9.9-12.2 lit) it is 1.3 mm or more, or nothing is visible at
+  all.
+- At the light of the acuity experiment (17 cd/m² under CIE F2 cool white fluorescent light, as
+  the 465 nm pigment absorbs it: 14.5 lit, `pinhole.lampLit`) the model predicts 1.2° (0.4 mm
+  pupil), 2.9° (1 mm, typical) and 7.7° (2.8 mm), or 4.6°, 4.0° and 8.7° with C = 0.3, k = 2.
+  The measured range is 5.5-11.25°, and Muntz & Raj's geometric estimate for a 1 mm pupil is
+  6.5°. The model is in range only for a wide pupil; at the typical pupil it is sharper than
+  measured. Given the provisional values this is a consistency check, not a test.
 - Water hardly matters in dim light, where blur is geometric; it only shrinks the bright-light
   optimum by √1.34. A 2:1 oval needs to be somewhat larger than a circle.
 

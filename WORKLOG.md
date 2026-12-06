@@ -893,6 +893,43 @@ the app's **Light limit** tab with **Use Nautilus values**; a GUI test that clic
   MTF50 sweep; best D against distance and wavelength. Results, Nautilus (2): acuity against
   pupil with key numbers; best pupil against light and the water/air/oval variants.
 
+## 2026-12-06: Nautilus values from the literature
+
+- Searched for the six provisional values. Publisher sites block automated fetches; the user
+  supplied Muntz & Raj 1984 (J Exp Biol 109:253) and Muntz & Wentworth 1987 (Biol Bull 173:387)
+  as PDFs, kept out of the repository.
+- **Receptor diameter: 5 µm (placeholder) → 8.03 µm, no longer provisional.** Muntz & Raj
+  1984 Table 1: 19,767 receptors per mm² (12 places, 14,400-24,800, no trend). d is the circle
+  of each receptor's share, 2/√(πρ); chosen by the user over the hexagonal spacing (7.6 µm)
+  because neighbors' microvilli interdigitate (Muntz & Wentworth 1987, p. 389), so each
+  receptor collects from its whole share.
+- **Bandwidth: 100 nm → 98.7 nm, calculated, no longer provisional.** New
+  `pinhole.pigmentAbsorbance` (Govardovskii et al. 2000 A1 template, alpha band) and
+  `pinhole.pigmentBandwidth` (its integral).
+- **Drum light: rough 15.2 lit → 14.51 lit.** The drum was lit by cool white fluorescent tubes
+  (Muntz & Raj 1984, p. 255). New `pinhole.lampLit` scales an ISETCam lamp spectrum
+  (`Fluorescent2`, CIE F2; its color temperature computes to 4188 K against F2's 4230 K) to the
+  luminance and averages its photon radiance over the pigment template, which matches how
+  `photonLimit` uses the bandwidth.
+- `nautilus.m` also gains `typicalPupil` (1 mm, Muntz & Raj citing Hurley et al. 1978),
+  `receptorDensity`, `drumLuminance` and `drumLamp`; notes for transduction (0.5, the usual
+  invertebrate assumption, Warrant 1999 as cited) and Kd (clear open ocean 0.02-0.03 /m at
+  490 nm, pure seawater about 0.016, Morel et al. 2007 BGD 4:2147 Fig. 1). Still provisional:
+  transduction, integration time, surface light, Kd.
+- `s_nautilus` prints the acuity at the typical 1 mm pupil and the Kd range 0.017-0.033 /m
+  instead of a factor of 2.
+- Results (`make nautilus`): resting depths 15.1-15.8 lit, best pupil 88-92 µm (C = 1, k = 1)
+  or 157-317 µm (C = 0.3, k = 2); foraging depths 9.9-12.2 lit, 1.26 mm to nothing visible, or
+  nothing visible. Drum acuity: 1.2° (0.4 mm), 2.9° (1 mm), 7.7° (2.8 mm); 4.6°, 4.0°, 8.7° with
+  C = 0.3, k = 2; measured 5.5-11.25°. At the typical pupil the model is sharper than measured.
+  Kd 0.017-0.033: light at 192 m 14.7-16.1 lit (best pupil 97-102 µm), at 594 m 9.0-13.1 lit
+  (441 µm to nothing visible).
+- Tests first: the pigment tests failed before the functions existed; the Nautilus value tests
+  failed on the old values (receptor 5 vs 8.03, six provisional names vs four). The two
+  `lampLit` tests were written before the function but not run until it existed.
+- `make verify`: lint clean, 85 tests passed. Not run: `make test-gui`, `make screenshots`
+  (the Light limit screenshot still shows the old 5 µm receptor), a full `make figures`.
+
 ## Results
 
 L = 50 mm. Diameters in µm. Theory columns for the broadband rows use 555 nm. The full table is in
@@ -1000,11 +1037,15 @@ L = 50 mm. Diameters in µm. Theory columns for the broadband rows use 555 nm. T
   16 degrees and 384-512 pixels, D above roughly 1 mm). Consider choosing the scene's pixel count
   from D automatically instead of only warning.
 - **Nautilus: next steps** (branch `feature/nautilus`, see 2026-12-05).
-  - Replace the provisional values: receptor diameter (Muntz & Wentworth 1987, Biol Bull 173,
-    may give it), integration time, transduction, the band, and the light at Osprey Reef
-    depths (surface radiance and Kd for blue light).
-  - Convert the drum experiment's 17 cd/m² to lit properly (the lamp's spectrum), then decide
-    whether the acuity check can become a test.
+  - Replace the remaining provisional values: integration time, transduction, and the light at
+    Osprey Reef depths (surface radiance, Kd for blue light). Likely sources not yet read:
+    Muntz 1987, "Visual behaviour and visual sensitivity of Nautilus pompilius" (in Living
+    Nautilus, Plenum) for absolute sensitivity; Hurley, Lange & Hartline 1978 (J Exp Zool
+    205:37) for pupil size against light.
+  - The acuity check stays a printout: at the typical 1 mm pupil the model (2.9-4.0°) is sharper
+    than measured (5.5-11.25°). Decide whether that points to the provisional values, the
+    optomotor test, or the model, before making it a test.
+  - Rerun `make screenshots` so the Light limit picture shows the 8.03 µm receptor.
   - Decide whether D for the oval should be the long axis (now) or the area-equivalent
     diameter, and whether the slit's orientation matters for the gratings Nautilus needs.
   - Review the first-null rule for the cutoff with someone who knows the vision literature.
