@@ -209,6 +209,8 @@ tc.verifyEqual(out.metrics.ee50_um, 2*v50*lambdaW*L/(pi*30e-6) * 1e6, 'RelTol', 
 tc.verifyEqual(out.theory.crossover_um, sqrt(2.44*lambdaW*L) * 1e6, 'RelTol', 1e-9);
 cutoff = 30e-6 / (lambdaW * L) * 1e-3;              % diffraction cutoff in water, cyc/mm
 tc.verifyGreaterThan(max(out.mtf.freq_cyc_per_mm), 1.1 * cutoff);
+tc.verifyLessThanOrEqual(max(out.mtf.freq_cyc_per_mm), 1.2 * cutoff);
+tc.verifyEqual(out.mediumIndex, n);
 end
 
 function testWaterInSweeps(tc)

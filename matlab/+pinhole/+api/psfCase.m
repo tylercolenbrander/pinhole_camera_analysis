@@ -99,10 +99,10 @@ out.theory = theoryDisplay(pinhole.theory(D, L, dObj, thWave, MediumIndex=n), th
 
 % --- PSF display image ----------------------------------------------------
 tMax = pinhole.theory(D, L, dObj, max(waves), MediumIndex=n);
-n    = size(psf, 1);
-c    = floor(n/2) + 1;
+nGrid = size(psf, 1);
+c    = floor(nGrid/2) + 1;
 half = 1.5 * max(tMax.geomBlur, tMax.airyDiam / ap.minWidthFraction);   % narrowest opening
-h    = min([ceil(half / info.dx), c - 1, n - c]);  % half-width in samples
+h    = min([ceil(half / info.dx), c - 1, nGrid - c]);  % half-width in samples
 f    = max(1, ceil((2*h + 1) / 201));              % box-average factor
 if f > 1
     psf = conv2(psf, ones(f) / f^2, 'same');
