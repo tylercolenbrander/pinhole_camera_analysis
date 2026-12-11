@@ -17,8 +17,8 @@ changes. The rules that apply to every task are in AGENTS.md.
   (`docs/validation-procedure.md`, `validation/`).
 - A Makefile through which everything runs, using the MATLAB installed on the
   host.
-- The earlier web app (FastAPI, Docker) is kept on the `feature/web-app`
-  branch and is not part of this design. See `docs/0002-matlab-desktop-app.md`.
+- An earlier web app (FastAPI, Docker) was dropped and is not kept in this
+  repository. See `docs/0002-matlab-desktop-app.md`.
 
 ## Stack
 

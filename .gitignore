@@ -17,9 +17,3 @@ deps/
 
 # Secrets and local settings
 .env
-
-# Leftovers from the web app on feature/web-app
-.pytest_cache/
-.ruff_cache/
-.matlab-home/
-__pycache__/
