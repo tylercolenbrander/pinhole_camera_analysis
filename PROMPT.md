@@ -1,3 +1,5 @@
+This file is the initial prompt that was used to create this repository with Claude Code.
+
 Follow AGENTS.md.
 
 I am developing analysis code in MATLAB using ISETCam to analyze pinhole camera systems. The goal is to have a polished project analysis that can be used to contribute a figure and tutorial to the Foundations of Image Systems Engineering (FISE) textbook.

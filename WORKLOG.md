@@ -1,8 +1,8 @@
 # Worklog: Pinhole camera, what is the best pinhole size?
 
-Analysis for a figure and tutorial in FISE Section 9.3.3
-([Foundations of Image Systems Engineering](https://wandell.github.io/FISE-git/)).
-The entries below record what was done and why, in order.
+The entries below are a worklog written by Claude Code which records the actions that
+it did and why, in order. This gives us a paper trail to look back on if we want to 
+evaluate decision making at any step.
 
 ## 2026-11-30: Planning
 

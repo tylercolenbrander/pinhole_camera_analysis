@@ -1,10 +1,6 @@
 # Pinhole camera: what is the best pinhole size?
 
-MATLAB analysis built on [ISETCam](https://github.com/ISET/isetcam), written as a figure and
-tutorial for Section 9.3.3 of
-[Foundations of Image Systems Engineering](https://wandell.github.io/FISE-git/) (FISE), with a
-window inside MATLAB, the **Pinhole Explorer**, for exploring it interactively. MATLAB and
-ISETCam do every calculation; the window only draws the results.
+MATLAB analysis built on [ISETCam](https://github.com/ISET/isetcam), with an app window inside MATLAB, the **Pinhole Explorer**, for exploring it interactively. MATLAB and ISETCam do every calculation; the window only draws the results.
 
 **Question.** What pinhole diameter gives the sharpest image, and how does the answer depend on
 object distance and wavelength?
@@ -14,7 +10,7 @@ diameter D, focal length L (the fixed pinhole-to-image distance), and (1/L + 1/d
 defocus. In the paraxial approximation this gives the Fresnel PSF of the pinhole, so the
 geometric blur and the diffraction come out of one calculation. We sweep D at several object
 distances and wavelengths, measure sharpness (MTF50, 50% encircled energy, on-axis brightness),
-render test scenes, and compare the best D with the Section 9.3.3 crossover and with Lord
+render test scenes, and compare the best D with the [Foundations of Image Systems Engineering](https://wandell.github.io/FISE-git/) (FISE) Section 9.3.3 crossover and with Lord
 Rayleigh's rule d ≈ 1.9√(λL).
 
 **Headline result** (L = 50 mm, 550 nm, object at ∞): the sharpest pinhole by MTF50 is
