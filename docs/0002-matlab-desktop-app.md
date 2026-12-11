@@ -31,5 +31,5 @@ dashboard.
   `deps/isetcam/` (not a submodule; see ARCHITECTURE.md).
 - Tests run in the host's MATLAB (`matlab -batch`). Real-click tests need a
   desktop and are outside `make verify`.
-- People without MATLAB cannot use the app. The web app stays on the
-  `feature/web-app` branch, unmerged and unverified, if that is ever needed.
+- People without MATLAB cannot use the app. The web app was never merged or
+  verified, and its branch (`feature/web-app`) was later deleted.
